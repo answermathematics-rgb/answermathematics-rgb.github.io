@@ -4,7 +4,7 @@
 (function () {
   const CSS = `
   .sheet-root, .sheet-root * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-  .sheet-root { font-family: "Pretendard","Noto Sans KR","Malgun Gothic",sans-serif; color:#111; }
+  .sheet-root { font-family: "Pretendard","Noto Sans KR","Malgun Gothic",sans-serif; color:#000; }   /* 완전 검정: 흑백 인쇄에서 #111 같은 '거의 검정'은 회색으로 취급돼 가는 선(루트 윗줄·분수선)이 점점이 찍힘 */
   /* 한 장 = 머리말 + 2×2 네 문제 + 꼬리말 (A4, 여백 10mm 기준 190×277mm) */
   .sh-page { height:268mm; display:flex; flex-direction:column; break-after:page; page-break-after:always; overflow:hidden; }
   .sh-page:last-child { break-after:auto; page-break-after:auto; }
@@ -64,9 +64,14 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // AI가 줄바꿈을 글자 그대로 "\n"으로 준 경우도 줄바꿈으로 (단 \neq 같은 수식 명령은 그대로)
   const fixNl = (s) => String(s || "").replace(/\\n(?![a-zA-Z])/g, "\n");
+  // 표(array) 안의 \multicolumn·\cline 은 KaTeX가 못 그려서, 표 전체가 빨간 원문 글자로 찍혔음 (2026-12 두 문제).
+  // 그릴 수 있는 꼴로 바꿈: \multicolumn{n}{..}{내용} → 내용은 첫 칸에, 나머지 n-1칸은 빈칸 / \cline{a-b} → \hline
+  const fixTable = (s) => !/\\(multicolumn|cline)/.test(s) ? s : s
+    .replace(/\\multicolumn\s*\{\s*(\d+)\s*\}\s*\{[^{}]*\}\s*\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}/g, (m, n, c) => c + " &".repeat(Math.max(0, +n - 1)))
+    .replace(/\\cline\s*\{[^{}]*\}/g, "\\hline");
   function bodyHtml(text) {
     // 분수는 시험지처럼 크게 (\frac → \dfrac)
-    let h = esc(fixNl(text).replace(/\\frac(?=[\s{])/g, "\\dfrac"));
+    let h = esc(fixTable(fixNl(text)).replace(/\\frac(?=[\s{])/g, "\\dfrac"));
     h = h.replace(/\[\[box\]\]\s*/g, '<div class="box">').replace(/\s*\[\[\/box\]?\]?/g, "</div>");
     h = h.replace(/\n*(\$\$[\s\S]*?\$\$)\n*/g, "$1");
     h = h.replace(/\n/g, "<br>");
@@ -107,6 +112,58 @@
       }
     } catch (_) { return null; }
     return out;
+  }
+  // ───── 루트·늘어나는 화살표 다듬기 (인쇄용) ─────
+  // KaTeX는 루트 윗줄(과 긴 화살표·중괄호)을 400em — 종이 밖 한참 — 까지 그려 놓고, 식 길이만큼만 보이게 잘라서 씀.
+  // 화면과 PDF에서는 문제없는데, 프린터로 보낼 때는 이 '종이 밖 좌표'가 인쇄 해상도에서 3만~7만이 넘어가서
+  // 윗줄이 식 끝까지 안 덮이거나 루트 모양이 깨져 찍히는 프린터가 있음 (원장 인쇄물에서 두 번 지적).
+  //  ① 도형을 필요한 만큼(70em — A4 한 줄보다 김)까지만 그리게 좌표를 줄이고
+  //  ② 루트는 '꺾쇠+윗줄' 도형과 '윗줄' 도형이 한 path 안에 겹쳐 있어서(겹친 곳을 비워 버리는 출력기 대비) 따로따로 나눠 둠.
+  // 보이는 모양은 그대로임. 못 읽는 도형이 하나라도 있으면 그 그림은 손대지 않음.
+  const STRETCH_EM = 70;
+  const fmtN = (v) => String(Math.round(v * 1e4) / 1e4);
+  function tidyMath(root) {
+    if (!root || !root.querySelectorAll) return 0;
+    let n = 0;
+    root.querySelectorAll(".katex svg[viewBox]").forEach((svg) => {
+      try {
+        if (svg.getAttribute("data-tidy")) return;
+        const vb = (svg.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+        if (vb.length !== 4 || vb[0] !== 0 || vb[1] !== 0 || vb[2] !== 400000 || !(vb[3] > 0)) return;
+        const m = /^x(Min|Mid|Max)YMin slice$/.exec((svg.getAttribute("preserveAspectRatio") || "").trim());
+        if (!m) return;
+        const W = STRETCH_EM * 1000, x0 = m[1] === "Min" ? 0 : m[1] === "Mid" ? 200000 - W / 2 : 400000 - W;
+        const fx = (x) => Math.min(Math.max(x - x0, 0), W);
+        const paths = [...svg.querySelectorAll("path")];
+        if (!paths.length || svg.querySelector("use,clipPath,mask")) return;
+        const isSqrt = !!svg.closest(".sqrt");
+        const plan = [];
+        for (const p of paths) {
+          const cmds = pathCmds(p.getAttribute("d") || "");
+          if (!cmds || !cmds.length || cmds[0][0] !== "M") return;
+          if (p.getAttribute("transform") || cmds.some((c) => c[0] === "A")) return;
+          const subs = []; let cur = null;
+          for (const c of cmds) {
+            if (c[0] === "M") { cur = []; subs.push(cur); }
+            if (c[0] === "Z") { cur.push("Z"); continue; }
+            const k = [c[0]];
+            for (let i = 1; i < c.length; i += 2) k.push(fmtN(fx(c[i])), fmtN(c[i + 1]));
+            cur.push(k.join(" "));
+          }
+          plan.push({ p, ds: isSqrt && subs.length > 1 && subs.every((sp) => sp[sp.length - 1] === "Z") ? subs.map((sp) => sp.join(" ")) : [subs.map((sp) => sp.join(" ")).join(" ")] });
+        }
+        for (const { p, ds } of plan) {
+          p.setAttribute("d", ds[0]);
+          let after = p;
+          for (let i = 1; i < ds.length; i++) { const q = p.cloneNode(false); q.setAttribute("d", ds[i]); after.parentNode.insertBefore(q, after.nextSibling); after = q; }
+        }
+        svg.setAttribute("viewBox", "0 0 " + W + " " + vb[3]);
+        svg.setAttribute("width", STRETCH_EM + "em");
+        svg.setAttribute("data-tidy", "1");
+        n++;
+      } catch (_) {}
+    });
+    return n;
   }
   function straighten(live) {
     const vb = (live.getAttribute("viewBox") || "").split(/[\s,]+/).map(Number);
@@ -340,7 +397,7 @@
     return [...m.values()];
   }
   const ansTxt = (q) => { const a = q.typed?.sol?.answer; return a ? String(a) : "—"; };
-  const renderMath = (el) => { if (window.renderMathInElement) window.renderMathInElement(el, { delimiters: [{ left: "$$", right: "$$", display: true }, { left: "$", right: "$", display: false }], throwOnError: false, strict: "ignore" }); };
+  const renderMath = (el) => { if (window.renderMathInElement) window.renderMathInElement(el, { delimiters: [{ left: "$$", right: "$$", display: true }, { left: "$", right: "$", display: false }], throwOnError: false, strict: "ignore" }); tidyMath(el); };
   const MM = (() => { let v = 0; return () => { if (!v) { const d = document.createElement("div"); d.style.cssText = "position:absolute;width:100mm;visibility:hidden"; document.body.appendChild(d); v = d.offsetWidth / 100; d.remove(); } return v; }; })();
   // 학생 한 명의 답지 장들을 만들어 container 끝에 붙임 (해설이 넘치면 다음 칸·다음 장으로)
   function answerPages(root, g, ds, base) {
@@ -540,5 +597,11 @@
     }
     return false;
   }
-  window.AnswerSheet = { build, usePhoto, groupByStudent, fixSvg, cropFigure, ensureMathFonts, bodyHtml, choicesHtml, nameMatch };
+  // 이 파일을 쓰는 화면(관리자 미리보기·복습 테스트)이 수식을 직접 그릴 때도 같이 다듬어지게
+  if (typeof window.renderMathInElement === "function" && !window.renderMathInElement.__tidy) {
+    const raw = window.renderMathInElement;
+    const wrapped = function (el) { const r = raw.apply(this, arguments); try { tidyMath(el); } catch (_) {} return r; };
+    wrapped.__tidy = true; window.renderMathInElement = wrapped;
+  }
+  window.AnswerSheet = { build, usePhoto, groupByStudent, fixSvg, cropFigure, ensureMathFonts, bodyHtml, choicesHtml, nameMatch, tidyMath };
 })();

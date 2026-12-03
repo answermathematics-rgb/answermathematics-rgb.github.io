@@ -142,13 +142,22 @@
           const cmds = pathCmds(p.getAttribute("d") || "");
           if (!cmds || !cmds.length || cmds[0][0] !== "M") return;
           if (p.getAttribute("transform") || cmds.some((c) => c[0] === "A")) return;
+          for (const c of cmds) for (let i = 1; i < c.length; i += 2) c[i] = fx(c[i]);
+          // 갔다가 그대로 되돌아오는 넓이 0짜리 가시(큰 루트 도형의 윗변: 오른쪽 끝까지 갔다가 같은 높이로 돌아옴)는 빼 둠.
+          // 인쇄로 넘길 때 이런 가시는 따로 '반투명 실선'으로 한 번 더 그려지는데, 프린터에서는 그게 얼룩이 될 수 있음
+          const pt = (c) => (c && (c[0] === "M" || c[0] === "L") ? [c[1], c[2]] : null);
+          for (let i = 1; i < cmds.length - 1; i++) {
+            const a = pt(cmds[i - 1]), b = cmds[i][0] === "L" ? pt(cmds[i]) : null, c = cmds[i + 1][0] === "L" ? pt(cmds[i + 1]) : null;
+            if (!a || !b || !c) continue;
+            const flatY = Math.abs(a[1] - b[1]) < 1e-6 && Math.abs(b[1] - c[1]) < 1e-6 && (b[0] - a[0]) * (c[0] - b[0]) < 0;
+            const flatX = Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(b[0] - c[0]) < 1e-6 && (b[1] - a[1]) * (c[1] - b[1]) < 0;
+            if (flatY || flatX) { cmds.splice(i, 1); i--; }
+          }
           const subs = []; let cur = null;
           for (const c of cmds) {
             if (c[0] === "M") { cur = []; subs.push(cur); }
             if (c[0] === "Z") { cur.push("Z"); continue; }
-            const k = [c[0]];
-            for (let i = 1; i < c.length; i += 2) k.push(fmtN(fx(c[i])), fmtN(c[i + 1]));
-            cur.push(k.join(" "));
+            cur.push(c[0] + " " + c.slice(1).map(fmtN).join(" "));
           }
           plan.push({ p, ds: isSqrt && subs.length > 1 && subs.every((sp) => sp[sp.length - 1] === "Z") ? subs.map((sp) => sp.join(" ")) : [subs.map((sp) => sp.join(" ")).join(" ")] });
         }

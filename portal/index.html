@@ -56,7 +56,7 @@ button{cursor:pointer}
 .ann-body{margin-top:8px;font-size:14px;white-space:pre-wrap;color:var(--ink)}
 .ann-meta{font-size:12px;color:var(--muted);margin-top:2px}
 .new{width:7px;height:7px;border-radius:50%;background:var(--brand);flex:none;margin-top:8px}
-.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:18px 0 10px;position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding-block:6px;z-index:2}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:18px 0 10px;position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding-block:6px;z-index:2}
 .tab{border:0;border-radius:11px;padding:10px 0;background:var(--navy-soft);color:var(--muted);font-weight:700;font-size:14px}
 .tab[aria-selected="true"]{background:var(--navy);color:var(--card)}
 @media (prefers-color-scheme:dark){.tab[aria-selected="true"]{background:var(--brand);color:#fff}}
@@ -85,6 +85,21 @@ button{cursor:pointer}
 .feedback{margin-top:8px;padding:9px 11px;border-radius:10px;background:var(--navy-soft);font-size:14px;white-space:pre-wrap}
 .center{min-height:60vh;display:grid;place-items:center;text-align:center;color:var(--muted);padding:20px}
 footer{text-align:center;color:var(--muted);font-size:12px;margin-top:26px}
+/* 틀린 문제 */
+.wq-day{font-size:13px;font-weight:800;color:var(--navy);margin:14px 2px 6px}
+.wq-day:first-child{margin-top:0}
+.wq-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.wq{background:#fff;border:1px solid var(--line);border-radius:12px;padding:0;overflow:hidden;text-align:left;display:flex;flex-direction:column}
+.wq img{display:block;width:100%;height:132px;object-fit:contain;background:#fff}
+.wq span{font-size:11.5px;color:#555;padding:5px 8px;border-top:1px solid #eee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:26px}
+.wq-view{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:30;display:flex;flex-direction:column}
+.wq-view .bar2{display:flex;justify-content:space-between;align-items:center;color:#fff;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;font-size:14px;gap:8px}
+.wq-view .bar2 button{border:0;background:rgba(255,255,255,.16);color:#fff;border-radius:10px;padding:8px 12px;font-weight:700}
+.wq-view .ph{flex:1;overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:6px 8px calc(16px + env(safe-area-inset-bottom,0px))}
+.wq-view .ph img{max-width:100%;background:#fff;border-radius:8px}
+.wq-view .nav{display:flex;gap:8px;padding:0 14px calc(14px + env(safe-area-inset-bottom,0px))}
+.wq-view .nav button{flex:1;border:0;border-radius:12px;padding:12px;font-weight:700;background:rgba(255,255,255,.16);color:#fff}
+.wq-view .nav button:disabled{opacity:.35}
 /* 원장 */
 .admin-tabs{display:flex;gap:6px;overflow-x:auto;margin:6px 0 12px}
 .admin-tabs .tab{padding:9px 14px;flex:none}
@@ -128,7 +143,7 @@ const header = tag => `<div class="top"><div class="mark"><i>A</i>앤서수학</
 const foot = `<footer>앤서수학교습소 · 문의 ${PHONE}</footer>`;
 
 /* ---------------- 학부모·학생 화면 ---------------- */
-let FEED = null, TOKEN = null, TAB = "lessons";
+let FEED = null, TOKEN = null, TAB = ["lessons","wrong","videos","analyses"].includes(q.get("tab")) ? q.get("tab") : "lessons";
 
 async function loadPortal(){
   TOKEN = q.get("t");
@@ -210,16 +225,63 @@ function analysesHtml(list){
       </dl></div>`).join("") + `</div>`;
 }
 
+/* 틀린 문제: 공기계로 찍어 올린 문제 사진 (프린트로 다시 풀기 전에 어떤 문제였는지 보는 용도) */
+let WQ = null, WQ_LOADING = false, WQ_ERR = "";
+async function loadWrong(more){
+  if (WQ_LOADING) return; WQ_LOADING = true; WQ_ERR = "";
+  try {
+    const before = more && WQ && WQ.items.length ? WQ.items[WQ.items.length-1].at : "";
+    const r = await fetch(`${SB_URL}/functions/v1/portal-wrong`, { method:"POST", headers:{ "content-type":"application/json", apikey: SB_KEY },
+      body: JSON.stringify({ action:"list", token: TOKEN, before }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || "불러오기 실패");
+    WQ = more && WQ ? { ...j, items: WQ.items.concat(j.items) } : j;
+  } catch (e) { WQ_ERR = e.message || String(e); }
+  WQ_LOADING = false;
+  if (TAB === "wrong") renderPortal();
+}
+function wqLabel(it){ const d = new Date(it.at); const t = `${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")}`; return it.number ? `${it.number}번 · ${t}` : t; }
+function wrongHtml(isParent){
+  if (!WQ) { if (!WQ_ERR) { loadWrong(false); return `<div class="empty">불러오는 중…</div>`; }
+    return `<div class="empty">${esc(WQ_ERR)}<br><br><button class="btn ghost" data-wq-retry style="width:auto">다시 불러오기</button></div>`; }
+  if (!WQ.items.length) return `<div class="empty">${isParent?"아직 학원에서 찍어 올린 틀린 문제가 없어요.":"아직 올린 틀린 문제가 없어.<br>학원 질문 기계로 문제를 찍으면 여기에 모여."}</div>`;
+  const days = []; let cur = null;
+  WQ.items.forEach((it, i) => { const d = new Date(new Date(it.at).getTime() + 9*3600e3).toISOString().slice(0,10);
+    if (!cur || cur.d !== d) { cur = { d, list: [] }; days.push(cur); } cur.list.push([it, i]); });
+  const label = wqLabel;
+
+  return `<div class="muted" style="margin:0 2px 10px">${isParent?"학원에서 찍어 올린 틀린 문제":"내가 찍어 올린 틀린 문제"} ${WQ.total}개 · 눌러서 크게 보기</div>` +
+    days.map(g => `<div class="wq-day">${md(g.d)} · ${g.list.length}문제</div><div class="wq-grid">` +
+      g.list.map(([it, i]) => `<button class="wq" data-wq="${i}">${it.url?`<img src="${esc(it.url)}" alt="" loading="lazy">`:`<div class="empty" style="height:132px;padding:50px 0">사진 없음</div>`}<span>${esc(label(it))}</span></button>`).join("") + `</div>`).join("") +
+    (WQ.more ? `<button class="btn ghost" data-wq-more style="margin-top:12px">${WQ_LOADING?"불러오는 중…":"이전 문제 더 보기"}</button>` : "");
+}
+function openWrong(i){
+  const list = WQ.items; let k = i;
+  const v = document.createElement("div"); v.className = "wq-view"; v.setAttribute("role","dialog");
+  const draw = () => { const it = list[k]; const d = new Date(it.at);
+    v.innerHTML = `<div class="bar2"><span>${d.getMonth()+1}/${d.getDate()} · ${esc(wqLabel(it))} · ${k+1}/${list.length}</span><button data-x>닫기</button></div>
+      <div class="ph">${it.url?`<img src="${esc(it.url)}" alt="문제 사진">`:""}</div>
+      <div class="nav"><button data-p ${k<=0?"disabled":""}>← 더 최근</button><button data-n ${k>=list.length-1?"disabled":""}>더 예전 →</button></div>`;
+    v.querySelector("[data-x]").onclick = close;
+    v.querySelector("[data-p]").onclick = () => { if (k > 0) { k--; draw(); } };
+    v.querySelector("[data-n]").onclick = () => { if (k < list.length-1) { k++; draw(); } };
+  };
+  const close = () => { v.remove(); document.removeEventListener("keydown", key); };
+  const key = e => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", key);
+  draw(); document.body.appendChild(v);
+}
+
 function renderPortal(){
   const f = FEED, isParent = f.who === "parent", isStudent = !isParent;
   const st = f.student || {};
   const sub = [st.school, st.grade].filter(Boolean).join(" · ") || "앤서수학";
   const latestHw = (f.lessons || []).find(l => l.status !== "결석" && l.homework);
-  const tabs = [["lessons","수업 일지"],["videos","복습영상"],["analyses","시험 분석"]];
+  const tabs = [["lessons","수업 일지"],["wrong","틀린 문제"],["videos","복습영상"],["analyses","시험 분석"]];
   let body = "";
   if (TAB === "lessons") body = lessonsHtml(f.lessons||[], isParent);
   if (TAB === "videos") body = videosHtml(f.videos||[], isStudent);
   if (TAB === "analyses") body = analysesHtml(f.analyses||[]);
+  if (TAB === "wrong") body = wrongHtml(isParent);
   $app.innerHTML = header(isParent ? `${st.name} 학부모님` : `${st.name}`) + `
     <div class="hero"><h1>${esc(st.name)}</h1><p>${esc(sub)}</p>${cycleHtml(f.cycle, isParent)}</div>
     ${latestHw ? `<div class="card hw-now"><div class="lbl">이번 숙제 · ${md(latestHw.date).replace(/<[^>]+>/g," ")} 수업</div><div class="txt">${esc(latestHw.homework)}</div></div>` : ""}
@@ -231,6 +293,9 @@ function renderPortal(){
 
 function bindPortal(){
   $app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { TAB = b.dataset.tab; renderPortal(); });
+  $app.querySelectorAll("[data-wq]").forEach(b => b.onclick = () => openWrong(+b.dataset.wq));
+  $app.querySelector("[data-wq-more]")?.addEventListener("click", () => loadWrong(true));
+  $app.querySelector("[data-wq-retry]")?.addEventListener("click", () => { WQ_ERR = ""; renderPortal(); });
   $app.querySelectorAll("[data-ann]").forEach(card => {
     const head = card.querySelector(".ann-head"), body = card.querySelector(".ann-body");
     head.onclick = async () => {

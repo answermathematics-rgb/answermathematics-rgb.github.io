@@ -523,7 +523,7 @@ function adminAtt(a){
       <td><span class="pill ${i.status==="출석"?"ok":i.status==="지각"?"warn":"bad"}">${esc(i.status)}</span>
         ${i.odd_place?`<div><span class="pill bad" style="margin-top:4px" title="다른 학생들과 다른 인터넷으로 체크했어요">다른 곳?</span></div>`:""}
         ${i.confirmed?"":`<div class="muted" style="margin-top:2px">확인 전</div>`}</td>
-      <td><div style="display:flex;gap:4px;flex-wrap:wrap">${["출석","지각","취소"].filter(x => x !== i.status || !i.confirmed).map(x => `<button class="mini ${x==="취소"?"red":""}" data-ckset="${i.id}" data-st="${x}">${x==="출석"&&i.status==="출석"?"확인":x}</button>`).join("")}</div></td></tr>`).join("")
+      <td><div style="display:flex;gap:4px;flex-wrap:wrap">${["출석","지각","취소"].filter(x => x !== i.status || !i.confirmed).map(x => `<button class="mini ${x==="취소"?"red":""}" data-ckset="${i.id}" data-st="${x}">${x===i.status?"확인":x}</button>`).join("")}</div></td></tr>`).join("")
     : `<tr><td colspan="4" class="muted" style="padding:14px 6px">아직 체크한 학생이 없어요.</td></tr>`;
   const missing = a.missing.length ? `<div class="sec-title">아직 체크 안 한 학생 <span class="muted" style="font-weight:600">최근 3주 이 요일에 온 학생</span></div>
     <div class="card"><div class="stack">${a.missing.map(m => `<div class="lesson-row"><span><b>${esc(m.name)}</b> <span class="muted">${esc([m.school,m.grade].filter(Boolean).join(" "))}</span></span>

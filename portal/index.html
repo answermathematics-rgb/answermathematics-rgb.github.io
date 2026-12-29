@@ -56,7 +56,7 @@ button{cursor:pointer}
 .ann-body{margin-top:8px;font-size:14px;white-space:pre-wrap;color:var(--ink)}
 .ann-meta{font-size:12px;color:var(--muted);margin-top:2px}
 .new{width:7px;height:7px;border-radius:50%;background:var(--brand);flex:none;margin-top:8px}
-.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:18px 0 10px;position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding-block:6px;z-index:2}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:18px 0 10px;position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding-block:6px;z-index:2}
 .tab{border:0;border-radius:11px;padding:10px 0;background:var(--navy-soft);color:var(--muted);font-weight:700;font-size:14px}
 .tab[aria-selected="true"]{background:var(--navy);color:var(--card)}
 @media (prefers-color-scheme:dark){.tab[aria-selected="true"]{background:var(--brand);color:#fff}}
@@ -85,6 +85,31 @@ button{cursor:pointer}
 .feedback{margin-top:8px;padding:9px 11px;border-radius:10px;background:var(--navy-soft);font-size:14px;white-space:pre-wrap}
 .center{min-height:60vh;display:grid;place-items:center;text-align:center;color:var(--muted);padding:20px}
 footer{text-align:center;color:var(--muted);font-size:12px;margin-top:26px}
+/* 출석 체크·숙제 나누기 */
+.ck{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ck .ttl{font-weight:800;font-size:16px}
+.ck-ok{background:var(--ok-soft);border-color:transparent}
+.ck-ok .ttl{color:var(--ok)}
+.btn.big{padding:15px 14px;font-size:17px}
+.hw-list{margin-top:6px}
+.hw-item{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid var(--line)}
+.hw-item:first-child{border-top:0}
+.hw-item input[type=checkbox]{width:22px;height:22px;accent-color:var(--ok);flex:none;margin:1px 0 0}
+.hw-item .t{font-weight:700;font-size:15px}
+.hw-item .s{font-size:12px;color:var(--muted)}
+.hw-item.done .t{text-decoration:line-through;color:var(--muted)}
+.mark-done{width:22px;height:22px;flex:none;border-radius:6px;display:grid;place-items:center;font-size:13px;font-weight:900;background:var(--navy-soft);color:var(--muted)}
+.mark-done.on{background:var(--ok);color:#fff}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 11px;font-size:13px;font-weight:700;color:var(--ink)}
+.chip[aria-pressed="true"]{background:var(--navy);color:var(--card);border-color:var(--navy)}
+@media (prefers-color-scheme:dark){.chip[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff}}
+.row3{display:grid;grid-template-columns:1fr 1fr 84px;gap:8px}
+.prev{font-size:13.5px;color:var(--navy);font-weight:700;background:var(--navy-soft);border-radius:10px;padding:9px 11px}
+.plan-h{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.plan-h .ttl{font-weight:800;font-size:16px}
+.inline{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.inline input[type=date]{border:1px solid var(--line);background:var(--card);border-radius:9px;padding:6px 8px;font-size:14px;color:var(--ink)}
 /* 원장 */
 .admin-tabs{display:flex;gap:6px;overflow-x:auto;margin:6px 0 12px}
 .admin-tabs .tab{padding:9px 14px;flex:none}
@@ -118,6 +143,11 @@ const q = new URLSearchParams(location.search);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const DOW = "일월화수목금토";
 const md = d => { if (!d) return ""; const t = new Date(d + "T00:00:00+09:00"); return `${t.getMonth()+1}/${t.getDate()}<small>${DOW[t.getDay()]}</small>`; };
+const hm = ts => new Date(ts).toLocaleTimeString("ko-KR", { hour:"2-digit", minute:"2-digit", hour12:false, timeZone:"Asia/Seoul" });
+const mdTs = ts => { const [, m, d] = new Date(ts).toLocaleDateString("en-CA", { timeZone:"Asia/Seoul" }).split("-"); return `${+m}/${+d}`; };
+const plain = d => md(d).replace(/<small>(.*?)<\/small>/, "($1)");
+const addDays = (d, n) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+const dow = d => new Date(d + "T00:00:00Z").getUTCDay();
 const ago = ts => { const d = new Date(ts); return `${d.getMonth()+1}/${d.getDate()}`; };
 function toast(msg){ const t=document.getElementById("toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>t.hidden=true,2200); }
 async function copy(text, label){
@@ -198,6 +228,96 @@ function videosHtml(list, isStudent){
   return up + items;
 }
 
+/* ---- 토요일 출석 체크 ---- */
+function checkinHtml(c, isParent){
+  if (!c) return "";
+  const t = c.today;
+  if (t) {
+    const late = t.status === "지각", cancel = t.status === "취소";
+    if (cancel) return "";
+    const txt = isParent ? `오늘 ${hm(t.at)}에 학원 도착 체크했어요` : `${hm(t.at)} 출석 체크했어`;
+    return `<div class="card ck-ok" style="margin-bottom:12px"><div class="ck"><div><div class="ttl">${isParent?"출석 체크":"✓ 출석 완료"}</div>
+      <div class="muted" style="color:var(--ink)">${txt}${t.slot?` · ${esc(t.slot.replace(/^0/,""))} 수업`:""}</div></div>${late?`<span class="pill warn">지각</span>`:""}</div></div>`;
+  }
+  if (isParent) return "";
+  if (c.can) return `<div class="card" style="margin-bottom:12px"><div class="ttl" style="font-weight:800;font-size:16px">학원 도착했으면 출석 체크</div>
+      <div class="muted" style="margin:2px 0 10px">학원 와이파이에서 눌러줘. 선생님이 확인해.</div>
+      <button class="btn big" id="ck-go">출석 체크하기</button></div>`;
+  if (c.day_ok && !c.open) return `<div class="card" style="margin-bottom:12px"><div class="muted">오늘 출석 체크는 ${esc(c.window)}에 돼.</div></div>`;
+  return "";
+}
+
+/* ---- 숙제 하루치 나누기 ---- */
+function hwItems(hw){ return (hw && hw.plans || []).flatMap(p => p.items.map(i => ({ ...i, plan: p }))); }
+
+function hwRow(i, isStudent, today, showDate){
+  const late = !i.done && i.date < today;
+  const box = isStudent ? `<input type="checkbox" data-hw="${i.id}" ${i.done?"checked":""} aria-label="${esc(i.label)} 했어">`
+                        : `<span class="mark-done ${i.done?"on":""}" aria-label="${i.done?"함":"안 함"}">${i.done?"✓":""}</span>`;
+  const sub = [showDate ? plain(i.date) : "", i.done && i.done_at ? `${mdTs(i.done_at)} ${hm(i.done_at)} 체크` : ""].filter(Boolean).join(" · ");
+  return `<label class="hw-item ${i.done?"done":""}">${box}<div style="min-width:0;flex:1"><div class="t">${esc(i.label)}</div>${sub?`<div class="s">${sub}</div>`:""}</div>${late?`<span class="pill warn">밀림</span>`:""}</label>`;
+}
+
+function todayHwHtml(hw, isStudent){
+  if (!hw) return "";
+  const today = hw.today, items = hwItems(hw);
+  const now = items.filter(i => i.date === today || (i.date < today && !i.done));
+  if (!now.length) return "";
+  const left = now.filter(i => !i.done).length;
+  return `<div class="card" style="margin-bottom:12px"><div class="lesson-row"><div style="font-weight:800;font-size:16px">오늘 할 숙제</div>
+      <span class="pill ${left?"bad":"ok"}">${left?`${left}개 남음`:"다 했어"}</span></div>
+    <div class="hw-list">${now.sort((a,b)=>a.date.localeCompare(b.date)).map(i => hwRow(i, isStudent, today, i.date !== today)).join("")}</div></div>`;
+}
+
+function splitPreview(from, to, due, rest, today){
+  const n = to - from + 1;
+  if (!(n > 0) || !due || due <= today) return "";
+  let days = []; for (let d = today; d < due; d = addDays(d, 1)) days.push(d);
+  if (!days.length) days = [today];
+  const work = days.filter(d => !rest.includes(dow(d)));
+  if (work.length) days = work;
+  const k = Math.min(days.length, n), lo = Math.floor(n / k), hi = Math.ceil(n / k);
+  return `${plain(days[0])} ~ ${plain(days[k-1])} · ${k}일 동안 하루 ${lo===hi?lo:`${lo}~${hi}`}개씩`;
+}
+
+function hwTabHtml(f, isStudent){
+  const hw = f.hw || { plans: [], today: "" }, today = hw.today;
+  const latest = (f.lessons || []).find(l => l.status !== "결석" && l.homework);
+  const books = latest ? [...new Set(latest.homework.split(/\s*(?:&|,|·|\+|\/|그리고)\s*/).map(x => x.trim()).filter(x => x && x.length <= 20))] : [];
+  const guess = hw.next_class_guess || "";
+  const form = isStudent ? `
+    <div class="card" style="margin-bottom:10px">
+      <div style="font-weight:800;font-size:16px">숙제 하루치로 나누기</div>
+      ${latest ? `<div class="muted" style="margin-top:2px">${plain(latest.date)} 수업 숙제: <b style="color:var(--ink)">${esc(latest.homework)}</b></div>` : ""}
+      <div class="stack" style="margin-top:12px">
+        ${books.length ? `<div class="chips">${books.map(b => `<button class="chip" data-book="${esc(b)}">${esc(b)}</button>`).join("")}</div>` : ""}
+        <label class="field">교재<input id="hw-title" maxlength="40" placeholder="예: RPM"></label>
+        <div class="row3">
+          <label class="field">시작<input id="hw-from" type="number" inputmode="numeric" min="0" placeholder="40"></label>
+          <label class="field">끝<input id="hw-to" type="number" inputmode="numeric" min="0" placeholder="52"></label>
+          <label class="field">단위<select id="hw-unit"><option>쪽</option><option value="번">번(문제)</option><option>장</option></select></label>
+        </div>
+        <label class="field">다음 수업 날짜<input id="hw-due" type="date" value="${esc(guess)}" min="${esc(addDays(today,1))}" max="${esc(addDays(today,21))}"></label>
+        <div class="muted" style="margin-top:-2px">${guess?"수업 요일 보고 넣어둔 날짜야. 다르면 고쳐줘.":"다음 수업 날짜를 골라줘."} 수업 전날까지 나눠줄게.</div>
+        <div><div class="muted" style="margin-bottom:5px">못 하는 요일 (선택)</div><div class="chips">${[..."일월화수목금토"].map((d,i)=>`<button class="chip" data-rest="${i}" aria-pressed="false">${d}</button>`).join("")}</div></div>
+        <div class="prev" id="hw-prev" hidden></div>
+        <button class="btn" id="hw-make">나누기</button>
+      </div>
+    </div>` : "";
+  const plans = hw.plans || [];
+  const list = plans.length ? `<div class="stack">` + plans.map(p => {
+    const pct = Math.round(p.done_units / p.total * 100);
+    return `<div class="card" data-plan="${p.id}"><div class="plan-h"><div style="min-width:0"><div class="ttl">${esc(p.title)} <span class="muted" style="font-weight:600">${p.from}~${p.to}${esc(p.unit)}</span></div>
+        <div class="muted">다음 수업 ${plain(p.due)} 전까지</div></div><span class="pill ${pct>=100?"ok":"navy"}">${pct}%</span></div>
+      <div class="prog"><i style="width:${pct}%;background:var(--ok)"></i></div>
+      <div class="hw-list" style="margin-top:8px">${p.items.map(i => hwRow(i, isStudent, today, true)).join("")}</div>
+      ${isStudent ? `<div class="inline"><button class="mini" data-redo="${p.id}">남은 거 다시 나누기</button>${p.by==="student"?`<button class="mini red" data-del="${p.id}">지우기</button>`:""}</div>
+        <div class="inline" data-redo-box hidden><span class="muted">다음 수업</span><input type="date" value="${esc(p.due)}" min="${esc(addDays(today,1))}" max="${esc(addDays(today,21))}"><button class="mini" data-redo-go="${p.id}">오늘부터 다시 나누기</button></div>` : ""}
+    </div>`;
+  }).join("") + `</div>` : `<div class="empty">${isStudent ? "나눠 둔 숙제가 없어. 위에서 교재랑 범위를 넣어봐." : "아직 하루치로 나눠 둔 숙제가 없어요."}</div>`;
+  return form + list;
+}
+
 function analysesHtml(list){
   if (!list.length) return `<div class="empty">아직 올라온 시험 분석이 없어요.<br>시험이 끝나면 여기에 분석을 올려드려요.</div>`;
   return `<div class="stack">` + list.map(x => `
@@ -215,19 +335,23 @@ function renderPortal(){
   const st = f.student || {};
   const sub = [st.school, st.grade].filter(Boolean).join(" · ") || "앤서수학";
   const latestHw = (f.lessons || []).find(l => l.status !== "결석" && l.homework);
-  const tabs = [["lessons","수업 일지"],["videos","복습영상"],["analyses","시험 분석"]];
+  const tabs = [["lessons","수업 일지"],["hw","숙제"],["videos","복습영상"],["analyses","시험 분석"]];
   let body = "";
   if (TAB === "lessons") body = lessonsHtml(f.lessons||[], isParent);
+  if (TAB === "hw") body = hwTabHtml(f, isStudent);
   if (TAB === "videos") body = videosHtml(f.videos||[], isStudent);
   if (TAB === "analyses") body = analysesHtml(f.analyses||[]);
   $app.innerHTML = header(isParent ? `${st.name} 학부모님` : `${st.name}`) + `
     <div class="hero"><h1>${esc(st.name)}</h1><p>${esc(sub)}</p>${cycleHtml(f.cycle, isParent)}</div>
-    ${latestHw ? `<div class="card hw-now"><div class="lbl">이번 숙제 · ${md(latestHw.date).replace(/<[^>]+>/g," ")} 수업</div><div class="txt">${esc(latestHw.homework)}</div></div>` : ""}
+    ${checkinHtml(f.checkin, isParent)}
+    ${todayHwHtml(f.hw, isStudent) || (latestHw ? `<div class="card hw-now"><div class="lbl">이번 숙제 · ${md(latestHw.date).replace(/<[^>]+>/g," ")} 수업</div><div class="txt">${esc(latestHw.homework)}</div>${isStudent?`<button class="mini" data-tab="hw" style="margin-top:8px">하루치로 나누기</button>`:""}</div>` : "")}
     ${annHtml(f.announcements||[])}
     <div class="tabs" role="tablist">${tabs.map(([k,v])=>`<button class="tab" role="tab" aria-selected="${TAB===k}" data-tab="${k}">${v}</button>`).join("")}</div>
     <div id="tabbody">${body}</div>${foot}`;
   bindPortal();
 }
+
+async function reloadFeed(){ const { data } = await sb.rpc("portal_feed", { p_token: TOKEN }); if (data) { FEED = data; renderPortal(); } }
 
 function bindPortal(){
   $app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { TAB = b.dataset.tab; renderPortal(); });
@@ -241,6 +365,56 @@ function bindPortal(){
         try { await sb.rpc("portal_mark_read", { p_token: TOKEN, p_ann: card.dataset.ann }); } catch {}
       }
     };
+  });
+  const ck = document.getElementById("ck-go");
+  if (ck) ck.onclick = async () => {
+    ck.disabled = true; ck.textContent = "체크하는 중…";
+    const { data, error } = await sb.rpc("portal_checkin", { p_token: TOKEN });
+    if (error) { toast(error.message || "실패했어"); ck.disabled = false; ck.textContent = "출석 체크하기"; return; }
+    toast(data.status === "지각" ? `${hm(data.at)} 체크했어 (지각)` : `${hm(data.at)} 출석 체크했어`);
+    await reloadFeed();
+  };
+  const hwApply = (data) => { if (data) { FEED.hw = data; renderPortal(); } };
+  $app.querySelectorAll("[data-hw]").forEach(cb => cb.onchange = async () => {
+    cb.disabled = true;
+    const { data, error } = await sb.rpc("portal_hw_check", { p_token: TOKEN, p_item: cb.dataset.hw, p_done: cb.checked });
+    if (error) { toast(error.message || "저장 실패"); cb.checked = !cb.checked; cb.disabled = false; return; }
+    if (cb.checked) toast("체크했어");
+    hwApply(data);
+  });
+  const make = document.getElementById("hw-make");
+  if (make) {
+    const $ = id => document.getElementById(id);
+    const rest = () => [...$app.querySelectorAll("[data-rest][aria-pressed=true]")].map(b => +b.dataset.rest);
+    const prev = () => { const t = splitPreview(+$("hw-from").value, +$("hw-to").value, $("hw-due").value, rest(), FEED.hw.today);
+      $("hw-prev").hidden = !t || $("hw-from").value === "" || $("hw-to").value === ""; $("hw-prev").textContent = t; };
+    ["hw-from","hw-to","hw-due"].forEach(id => $(id).oninput = prev);
+    $app.querySelectorAll("[data-book]").forEach(b => b.onclick = () => { $("hw-title").value = b.dataset.book; $("hw-from").focus(); });
+    $app.querySelectorAll("[data-rest]").forEach(b => b.onclick = () => { b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true"); prev(); });
+    make.onclick = async () => {
+      const title = $("hw-title").value.trim(), from = $("hw-from").value, to = $("hw-to").value, due = $("hw-due").value;
+      if (!title) return toast("교재 이름을 적어줘");
+      if (from === "" || to === "") return toast("범위(시작·끝)를 적어줘");
+      if (!due) return toast("다음 수업 날짜를 골라줘");
+      make.disabled = true;
+      const { data, error } = await sb.rpc("portal_hw_create", { p_token: TOKEN, p_title: title, p_from: +from, p_to: +to, p_unit: $("hw-unit").value, p_due: due, p_rest: rest() });
+      if (error) { toast(error.message || "실패했어"); make.disabled = false; return; }
+      toast("나눴어! 오늘 할 거 위에 떠 있어"); hwApply(data);
+    };
+  }
+  $app.querySelectorAll("[data-redo]").forEach(b => b.onclick = () => { const box = b.closest("[data-plan]").querySelector("[data-redo-box]"); box.hidden = !box.hidden; });
+  $app.querySelectorAll("[data-redo-go]").forEach(b => b.onclick = async () => {
+    const due = b.parentElement.querySelector("input[type=date]").value;
+    b.disabled = true;
+    const { data, error } = await sb.rpc("portal_hw_rebalance", { p_token: TOKEN, p_batch: b.dataset.redoGo, p_due: due || null });
+    if (error) { toast(error.message || "실패했어"); b.disabled = false; return; }
+    toast("남은 거 오늘부터 다시 나눴어"); hwApply(data);
+  });
+  $app.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = "정말 지울까?"; return; }
+    const { data, error } = await sb.rpc("portal_hw_delete", { p_token: TOKEN, p_batch: b.dataset.del });
+    if (error) return toast(error.message || "실패했어");
+    toast("지웠어"); hwApply(data);
   });
   const pick = document.getElementById("v-pick");
   if (pick) {
@@ -301,7 +475,7 @@ async function uploadVideo(f){
 }
 
 /* ---------------- 원장 화면 ---------------- */
-let ADMIN = null, ADATA = null, ATAB = "ann";
+let ADMIN = null, ADATA = null, ATAB = "ann", ATT = null, ATT_DATE = null, AHW = null;
 const SITE = location.origin + location.pathname;
 
 async function loadAdmin(){
@@ -314,8 +488,10 @@ async function loadAdmin(){
 function renderAdmin(){
   const d = ADATA;
   const newVids = d.videos.filter(v => v.status === "제출됨").length;
-  const tabs = [["ann","공지"],["links","학생 링크"],["videos",`영상${newVids?` (${newVids})`:""}`]];
+  const tabs = [["att","출결"],["hw","숙제"],["ann","공지"],["links","학생 링크"],["videos",`영상${newVids?` (${newVids})`:""}`]];
   let body = "";
+  if (ATAB === "att") body = ATT ? adminAtt(ATT) : `<div class="empty">불러오는 중…</div>`;
+  if (ATAB === "hw") body = AHW ? adminHw(AHW) : `<div class="empty">불러오는 중…</div>`;
   if (ATAB === "ann") body = adminAnn(d);
   if (ATAB === "links") body = adminLinks(d);
   if (ATAB === "videos") body = adminVideos(d);
@@ -324,6 +500,60 @@ function renderAdmin(){
     <div class="admin-tabs" role="tablist">${tabs.map(([k,v])=>`<button class="tab" role="tab" aria-selected="${ATAB===k}" data-atab="${k}">${v}</button>`).join("")}</div>
     <div>${body}</div>`;
   bindAdmin();
+}
+
+async function loadAtt(date){
+  const { data, error } = await sb.rpc("admin_checkins", { p_admin: ADMIN, p_date: date || null });
+  if (error) { toast("출결 불러오기 실패: " + error.message); return; }
+  ATT = data; ATT_DATE = data.date; renderAdmin();
+}
+async function loadAHw(){
+  const { data, error } = await sb.rpc("admin_homework", { p_admin: ADMIN });
+  if (error) { toast("숙제 불러오기 실패: " + error.message); return; }
+  AHW = data || []; renderAdmin();
+}
+
+function adminAtt(a){
+  const r = a.rules || {};
+  const dates = [...new Set([a.date, ...(a.dates || []).map(x => x.date)])].sort().reverse().slice(0, 8);
+  const live = a.items.filter(i => i.status !== "취소").length;
+  const rows = a.items.length ? a.items.map(i => `<tr>
+      <td><b>${esc(i.name)}</b><div class="muted">${esc([i.school,i.grade].filter(Boolean).join(" "))}</div></td>
+      <td style="white-space:nowrap">${i.by_teacher?"대신 체크":hm(i.at)}<div class="muted">${esc((i.slot||"").replace(/^0/,""))}${i.slot?" 타임":""}</div></td>
+      <td><span class="pill ${i.status==="출석"?"ok":i.status==="지각"?"warn":"bad"}">${esc(i.status)}</span>
+        ${i.odd_place?`<div><span class="pill bad" style="margin-top:4px" title="다른 학생들과 다른 인터넷으로 체크했어요">다른 곳?</span></div>`:""}
+        ${i.confirmed?"":`<div class="muted" style="margin-top:2px">확인 전</div>`}</td>
+      <td><div style="display:flex;gap:4px;flex-wrap:wrap">${["출석","지각","취소"].filter(x => x !== i.status || !i.confirmed).map(x => `<button class="mini ${x==="취소"?"red":""}" data-ckset="${i.id}" data-st="${x}">${x==="출석"&&i.status==="출석"?"확인":x}</button>`).join("")}</div></td></tr>`).join("")
+    : `<tr><td colspan="4" class="muted" style="padding:14px 6px">아직 체크한 학생이 없어요.</td></tr>`;
+  const missing = a.missing.length ? `<div class="sec-title">아직 체크 안 한 학생 <span class="muted" style="font-weight:600">최근 3주 이 요일에 온 학생</span></div>
+    <div class="card"><div class="stack">${a.missing.map(m => `<div class="lesson-row"><span><b>${esc(m.name)}</b> <span class="muted">${esc([m.school,m.grade].filter(Boolean).join(" "))}</span></span>
+      <span style="display:flex;gap:4px"><button class="mini" data-ckadd="${m.student_id}">대신 체크</button><button class="mini" data-ckadd="${m.student_id}" data-st="지각">지각</button></span></div>`).join("")}</div></div>` : "";
+  const DOWK = "일월화수목금토";
+  const days = r.days || [];
+  return `<div class="chips" style="margin-bottom:10px">${dates.map(d => `<button class="chip" data-ckdate="${d}" aria-pressed="${d===a.date}">${plain(d)}</button>`).join("")}</div>
+    <div class="muted" style="margin:0 2px 8px">${plain(a.date)} · 체크 ${live}명. 학생이 누르면 '확인 전'으로 들어와요. 맞으면 '확인', 아니면 지각·취소로 바꿔 주세요.</div>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>학생</th><th>시각</th><th>상태</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${missing}
+    <div class="row2" style="margin-top:10px"><select class="field" id="ck-pick" style="border:1px solid var(--line);border-radius:10px;padding:9px;background:var(--card)"><option value="">다른 학생 대신 체크…</option>${(a.students||[]).map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join("")}</select>
+      <button class="btn ghost" id="ck-pick-go">대신 체크</button></div>
+    <details style="margin-top:14px"><summary class="muted">출석 체크 요일·시간 설정</summary>
+      <div class="card stack" style="margin-top:8px">
+        <div class="chips">${[...DOWK].map((d,i) => `<button class="chip" data-ckday="${i}" aria-pressed="${days.includes(i)}">${d}</button>`).join("")}</div>
+        <div class="row2"><label class="field">열림<input type="time" id="ck-open" value="${esc(r.open||"08:30")}"></label><label class="field">닫힘<input type="time" id="ck-close" value="${esc(r.close||"13:30")}"></label></div>
+        <div class="row2"><label class="field">수업 타임 (쉼표로)<input id="ck-slots" value="${esc((r.slots||[]).join(", "))}"></label><label class="field">지각 기준 (분)<input type="number" id="ck-late" value="${esc(r.late_min ?? 10)}" min="0" max="60"></label></div>
+        <button class="btn ghost" id="ck-save">설정 저장</button>
+      </div></details>`;
+}
+
+function adminHw(list){
+  if (!list.length) return `<div class="empty">학생들이 하루치로 나눠 둔 숙제가 아직 없어요.</div>`;
+  return `<div class="muted" style="margin:0 2px 8px">학생이 직접 나눈 숙제예요. '밀림'은 지난 날짜 분량 중 체크 안 한 개수, '늦게 체크'는 그날이 지나서 체크한 날 수예요.</div>
+  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>학생</th><th>숙제</th><th>진행</th></tr></thead><tbody>` +
+  list.flatMap(s => s.plans.map((p, k) => `<tr>
+    <td>${k===0?`<b>${esc(s.name)}</b><div class="muted">${esc([s.school,s.grade].filter(Boolean).join(" "))}</div>`:""}</td>
+    <td><b>${esc(p.title)}</b> <span class="muted">${esc(p.range||"")}</span><div class="muted">${plain(p.due)} 수업 전까지 · ${p.days}일</div></td>
+    <td style="white-space:nowrap">${p.done}/${p.total} ${p.should>p.done?`<span class="pill warn">밀림 ${p.should-p.done}</span>`:p.done>=p.total?`<span class="pill ok">끝</span>`:""}
+      <div class="muted">제때 ${p.on_time}일${p.late?` · 늦게 체크 ${p.late}일`:""}</div></td></tr>`)).join("") + `</tbody></table></div>`;
 }
 
 function adminAnn(d){
@@ -380,7 +610,36 @@ function adminVideos(d){
 }
 
 function bindAdmin(){
-  $app.querySelectorAll("[data-atab]").forEach(b => b.onclick = () => { ATAB = b.dataset.atab; renderAdmin(); });
+  $app.querySelectorAll("[data-atab]").forEach(b => b.onclick = () => { ATAB = b.dataset.atab; renderAdmin();
+    if (ATAB === "att") loadAtt(ATT_DATE); if (ATAB === "hw") loadAHw(); });
+  $app.querySelectorAll("[data-ckdate]").forEach(b => b.onclick = () => loadAtt(b.dataset.ckdate));
+  $app.querySelectorAll("[data-ckset]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    const { error } = await sb.rpc("admin_checkin_set", { p_admin: ADMIN, p_id: b.dataset.ckset, p_status: b.dataset.st });
+    if (error) { toast("실패: " + error.message); b.disabled = false; return; }
+    await loadAtt(ATT_DATE);
+  });
+  const ckAdd = async (sid, st) => {
+    const { error } = await sb.rpc("admin_checkin_add", { p_admin: ADMIN, p_student: sid, p_date: ATT_DATE, p_status: st || "출석" });
+    if (error) return toast("실패: " + error.message);
+    toast("대신 체크했어요"); await loadAtt(ATT_DATE);
+  };
+  $app.querySelectorAll("[data-ckadd]").forEach(b => b.onclick = () => ckAdd(b.dataset.ckadd, b.dataset.st));
+  const pg = document.getElementById("ck-pick-go");
+  if (pg) pg.onclick = () => { const v = document.getElementById("ck-pick").value; if (!v) return toast("학생을 골라 주세요"); ckAdd(v); };
+  $app.querySelectorAll("[data-ckday]").forEach(b => b.onclick = () => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true"));
+  const cs = document.getElementById("ck-save");
+  if (cs) cs.onclick = async () => {
+    const days = [...$app.querySelectorAll("[data-ckday][aria-pressed=true]")].map(b => +b.dataset.ckday);
+    if (!days.length) return toast("요일을 하나 이상 골라 주세요");
+    const slots = document.getElementById("ck-slots").value.split(/[,\s]+/).map(x => x.trim()).filter(Boolean)
+      .map(x => /^\d{1,2}$/.test(x) ? x.padStart(2,"0") + ":00" : /^\d:\d\d$/.test(x) ? "0" + x : x);
+    if (slots.some(x => !/^\d\d:\d\d$/.test(x))) return toast("수업 타임은 09:00, 11:00처럼 적어 주세요");
+    const { error } = await sb.rpc("admin_checkin_rules", { p_admin: ADMIN, p_rules: { days, open: document.getElementById("ck-open").value,
+      close: document.getElementById("ck-close").value, slots, late_min: +document.getElementById("ck-late").value || 0 } });
+    if (error) return toast("저장 실패: " + error.message);
+    toast("저장했어요"); await loadAtt(ATT_DATE);
+  };
   const send = document.getElementById("a-send");
   if (send) send.onclick = async () => {
     const title = document.getElementById("a-title").value.trim(), body = document.getElementById("a-body").value.trim();

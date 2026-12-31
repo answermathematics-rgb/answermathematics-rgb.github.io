@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1E2A44">
+<meta name="robots" content="noindex">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>출결 · 앤서수학</title>
+<style>
+  :root { --red:#B62A1D; --navy:#1E2A44; --bg:#F6F7F9; --line:#E3E6EB; --muted:#6B7280; --green:#1F8A5B; --key:clamp(50px, 9.4vh, 88px); }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { height:100%; margin:0; }
+  body { background:var(--bg); color:var(--navy); font-family:-apple-system,"Pretendard","Noto Sans KR","Malgun Gothic",sans-serif;
+    -webkit-user-select:none; user-select:none; touch-action:manipulation; overscroll-behavior:none; overflow:hidden; }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  [hidden] { display:none !important; }
+
+  #app { height:100vh; height:100dvh; max-width:520px; margin:0 auto; display:flex; flex-direction:column;
+    padding:max(14px, env(safe-area-inset-top)) 18px max(10px, env(safe-area-inset-bottom)); }
+  .hd { flex:none; display:flex; align-items:center; gap:10px; }
+  .hd img { height:38px; width:auto; }
+  .hd .bar { width:5px; height:24px; background:var(--red); border-radius:2px; }
+  .hd h1 { margin:0; font-size:20px; font-weight:800; letter-spacing:-.3px; }
+  .hd .when { margin-left:auto; text-align:right; line-height:1.15; }
+  .hd .when b { display:block; font-size:24px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .hd .when span { font-size:12.5px; color:var(--muted); }
+
+  .info { margin-top:auto; padding-top:10px; }
+  .guide { text-align:center; font-size:clamp(15px, 2.4vh, 20px); font-weight:700; line-height:1.4; }
+  .guide em { font-style:normal; color:var(--green); } .guide em.o { color:var(--navy); text-decoration:underline; text-underline-offset:3px; }
+  .guide small { display:block; font-weight:500; color:var(--muted); font-size:.78em; margin-top:2px; }
+  .dots { display:flex; justify-content:center; gap:14px; height:30px; align-items:center; margin-top:clamp(6px, 1.4vh, 14px); }
+  .dots i { width:18px; height:18px; border-radius:50%; border:2px solid #C3C9D4; background:#fff; transition:transform .08s; }
+  .dots i.on { background:var(--navy); border-color:var(--navy); transform:scale(1.12); }
+  .dots.shake { animation:shake .35s; }
+  @keyframes shake { 20%{transform:translateX(-8px)} 40%{transform:translateX(8px)} 60%{transform:translateX(-5px)} 80%{transform:translateX(5px)} }
+  .msg { min-height:24px; text-align:center; font-size:15px; font-weight:700; color:var(--red); margin:2px 0 clamp(4px, 1vh, 10px); }
+
+  .pad { flex:none; display:grid; grid-template-columns:repeat(3, 1fr); gap:clamp(7px, 1.2vh, 12px); }
+  .key { height:var(--key); border:1px solid var(--line); background:#fff; border-radius:16px; font-size:clamp(24px, 4vh, 34px); font-weight:700;
+    box-shadow:0 1px 0 rgba(30,42,68,.05); padding:0; }
+  .key.fn { font-size:15px; color:var(--muted); background:transparent; border-color:transparent; box-shadow:none; }
+  .key.down { background:var(--navy); color:#fff; border-color:var(--navy); }
+  .key.fn.down { background:#E3E6EB; color:var(--navy); border-color:#E3E6EB; }
+
+  .acts { flex:none; display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:clamp(8px, 1.6vh, 16px); margin-bottom:auto; }
+  .act { border:0; border-radius:18px; height:clamp(62px, 10.5vh, 96px); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; padding:0; }
+  .act b { font-size:clamp(22px, 3.6vh, 30px); font-weight:800; letter-spacing:2px; }
+  .act span { font-size:13px; opacity:.88; }
+  .act.in { background:var(--green); } .act.out { background:var(--navy); } .act.one { grid-column:1 / -1; background:var(--red); }
+  .act:disabled { opacity:.32; }
+
+  .ft { flex:none; display:flex; align-items:center; gap:7px; justify-content:center; font-size:12px; color:var(--muted); padding-top:8px; min-height:30px; }
+  .net { width:8px; height:8px; border-radius:50%; background:var(--green); flex:none; } .net.off { background:var(--red); }
+  .fs { margin-left:6px; border:1px solid var(--line); background:#fff; border-radius:8px; padding:4px 9px; font-size:12px; color:var(--muted); }
+
+  /* 가로 화면(태블릿·눕힌 폰): 왼쪽 안내, 오른쪽 숫자판 */
+  @media (orientation:landscape) and (max-height:560px), (orientation:landscape) and (min-width:820px) {
+    :root { --key:clamp(44px, 16.5vh, 96px); }
+    #app { max-width:1040px; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:auto 1fr auto auto; column-gap:clamp(20px, 5vw, 64px);
+      grid-template-areas:"hd pad" "info pad" "acts pad" "ft ft"; }
+    .hd { grid-area:hd; } .info { grid-area:info; align-self:center; margin:0; padding:0; } .pad { grid-area:pad; align-self:center; }
+    .acts { grid-area:acts; margin-bottom:0; } .ft { grid-area:ft; }
+  }
+
+  /* 큰 화면(태블릿)에서는 글자·숫자판을 키움 */
+  @media (min-width:600px) and (min-height:600px) {
+    #app { max-width:620px; }
+    .hd img { height:50px; } .hd h1 { font-size:26px; } .hd .when b { font-size:32px; } .hd .when span { font-size:15px; }
+    .guide { font-size:24px; } .dots { gap:18px; height:40px; } .dots i { width:24px; height:24px; } .msg { font-size:18px; min-height:28px; }
+    .key.fn { font-size:18px; } .act span { font-size:15px; } .ft { font-size:14px; }
+  }
+  @media (orientation:landscape) and (min-width:820px) { #app { max-width:1040px; } }
+
+  /* 결과 화면 */
+  .ov { position:fixed; inset:0; z-index:10; display:none; flex-direction:column; align-items:center; justify-content:center; text-align:center; color:#fff;
+    padding:24px; background:var(--navy); }
+  .ov.on { display:flex; }
+  .ov.in { background:var(--green); } .ov.out { background:var(--navy); } .ov.note { background:#4B5563; }
+  .ov .ic { width:84px; height:84px; border-radius:50%; background:rgba(255,255,255,.18); display:grid; place-items:center; font-size:44px; font-weight:800; margin-bottom:16px; }
+  .ov .nm { font-size:clamp(36px, 7vh, 60px); font-weight:800; letter-spacing:-1px; line-height:1.15; }
+  .ov .what { font-size:clamp(24px, 4.4vh, 36px); font-weight:800; margin-top:8px; font-variant-numeric:tabular-nums; }
+  .ov .sub { font-size:17px; opacity:.92; margin-top:12px; line-height:1.5; }
+  .ov .btns { display:flex; flex-direction:column; align-items:center; gap:12px; margin-top:30px; }
+  .ov button { border-radius:14px; padding:14px 26px; font-size:17px; font-weight:800; }
+  .ov .ok { border:0; background:#fff; color:var(--navy); min-width:140px; }
+  .ov .undo { border:2px solid rgba(255,255,255,.6); background:transparent; color:#fff; }
+  .ov .drain { position:absolute; left:0; bottom:0; height:6px; width:100%; background:rgba(255,255,255,.55); transform-origin:left; }
+  .ov.on .drain { animation:drain var(--ttl, 6s) linear forwards; }
+  @keyframes drain { to { transform:scaleX(0); } }
+  .ov.pick { background:var(--navy); }
+  .ov.pick .names { display:grid; gap:10px; width:min(360px, 100%); margin-top:20px; }
+  .ov.pick .names button { border:0; background:#fff; color:var(--navy); font-size:24px; padding:18px; }
+  .ov.pick .cancel { margin-top:18px; border:2px solid rgba(255,255,255,.5); background:transparent; color:#fff; }
+
+  #toast { position:fixed; left:50%; bottom:calc(22px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:var(--navy); color:#fff;
+    padding:12px 18px; border-radius:12px; font-size:15px; font-weight:700; display:none; z-index:40; white-space:nowrap; pointer-events:none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="hd">
+    <img src="../q/logo.png" alt="">
+    <div class="bar"></div>
+    <h1 id="title">출결</h1>
+    <div class="when"><b id="clock">--:--</b><span id="date"></span></div>
+  </header>
+
+  <div class="info">
+    <div class="guide" id="guide"></div>
+    <div class="dots" id="dots" aria-live="polite"></div>
+    <div class="msg" id="msg" role="alert"></div>
+  </div>
+
+  <div class="pad" id="pad"></div>
+
+  <div class="acts" id="acts">
+    <button class="act in" data-kind="in" disabled><b>등원</b><span>왔어요</span></button>
+    <button class="act out" data-kind="out" disabled><b>하원</b><span>집에 가요</span></button>
+  </div>
+  <div class="acts" id="pairActs" hidden>
+    <button class="act one" id="pairBtn" disabled><b>기기 등록</b></button>
+  </div>
+
+  <footer class="ft"><i class="net" id="net"></i><span id="devLabel"></span><button class="fs" id="fs" hidden>전체화면</button></footer>
+</div>
+
+<div class="ov" id="result" role="dialog" aria-live="assertive">
+  <div class="ic" id="rIc">✓</div>
+  <div class="nm" id="rName"></div>
+  <div class="what" id="rWhat"></div>
+  <div class="sub" id="rSub"></div>
+  <div class="btns"><button class="ok" id="rOk">확인</button><button class="undo" id="rUndo">내가 아니야 · 취소</button></div>
+  <div class="drain" id="rDrain"></div>
+</div>
+
+<div class="ov pick" id="choose" role="dialog">
+  <div class="what">이름을 골라줘</div>
+  <div class="sub">같은 번호를 쓰는 친구가 있어</div>
+  <div class="names" id="names"></div>
+  <button class="cancel" id="cCancel">취소</button>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// 입구 출결 화면 — 번호 4자리(질문 공기계 비밀번호와 같은 번호) → 등원 / 하원
+// 이 기기는 원장 화면(출결 → 입구 기기)에서 받은 6자리 코드로 한 번 등록해야 쓸 수 있음. 학생 명단은 이 기기에 내려오지 않음.
+const FN = "https://hddsyoaymvpfcloqthyv.supabase.co/functions/v1/att";
+const ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhkZHN5b2F5bXZwZmNsb3F0aHl2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODExODUwNzcsImV4cCI6MjA5Njc2MTA3N30._x8RtDqIACVr2AC7u5VXbntbmderTw4sV4t3zkp6dC0";
+const $ = (id) => document.getElementById(id);
+const store = { get: (k) => { try { return localStorage.getItem(k) || ""; } catch (_) { return ""; } },
+                set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (_) {} } };
+
+let TOKEN = store.get("attdev"), LABEL = store.get("attdev_label");
+let mode = TOKEN ? "main" : "pair";
+let buf = "", busy = false, last = null, pending = null;
+let idleT = 0, closeT = 0, chooseT = 0;
+const LEN = () => (mode === "pair" ? 6 : 4);
+const loadedAt = Date.now();
+
+async function call(action, body = {}) {
+  const ctl = new AbortController();
+  const tm = setTimeout(() => ctl.abort(), 12000);
+  let r, j;
+  try {
+    r = await fetch(FN, { method: "POST", headers: { "content-type": "application/json", apikey: ANON, authorization: "Bearer " + ANON },
+      body: JSON.stringify({ action, token: TOKEN, ...body }), signal: ctl.signal });
+    j = await r.json().catch(() => ({}));
+  } catch (_) {
+    setNet(false);
+    const e = new Error("인터넷 연결을 확인해줘 (기록 안 됐어)"); e.net = true; throw e;
+  } finally { clearTimeout(tm); }
+  setNet(true);
+  if (!r.ok) { const e = new Error(j.error || "오류 " + r.status); e.status = r.status; e.unpaired = !!j.unpaired; throw e; }
+  return j;
+}
+
+/* ── 시계 ── */
+const fDate = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short" });
+const fTime = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const hm = (iso) => (iso ? fTime.format(new Date(iso)) : "");
+function tick() { const n = new Date(); $("clock").textContent = fTime.format(n); $("date").textContent = fDate.format(n); }
+tick(); setInterval(tick, 1000);
+
+/* ── 화면 ── */
+function setNet(on) { $("net").classList.toggle("off", !on); $("net").title = on ? "연결됨" : "연결 안 됨"; }
+function setMsg(t) { $("msg").textContent = t || ""; }
+function toast(m) { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast._t); toast._t = setTimeout(() => (t.style.display = "none"), 2600); }
+function fail(m) {
+  setMsg(m);
+  const d = $("dots"); d.classList.remove("shake"); void d.offsetWidth; d.classList.add("shake");
+  if (navigator.vibrate) try { navigator.vibrate([40, 60, 40]); } catch (_) {}
+}
+const overlayOpen = () => $("result").classList.contains("on") || $("choose").classList.contains("on");
+
+function render() {
+  const n = LEN();
+  $("dots").innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i < buf.length ? "on" : ""}"></i>`).join("");
+  const ready = buf.length === n && !busy;
+  document.querySelectorAll("#acts .act").forEach((b) => (b.disabled = !ready));
+  $("pairBtn").disabled = !ready;
+}
+function setMode(m) {
+  mode = m; buf = "";
+  $("acts").hidden = m !== "main"; $("pairActs").hidden = m !== "pair";
+  $("title").textContent = m === "pair" ? "출결 · 기기 등록" : "출결";
+  $("guide").innerHTML = m === "pair"
+    ? `등록 코드 6자리를 눌러 주세요<small>원장 화면 → 출결 → 입구 기기 등록에서 받은 코드</small>`
+    : `번호 4자리를 누르고<br><em>등원</em> 이나 <em class="o">하원</em> 을 눌러줘<small>질문 공기계 비밀번호랑 같은 번호야</small>`;
+  $("devLabel").textContent = m === "main" ? "앤서수학 · " + (LABEL || "입구") : "등록 전";
+  render();
+}
+function armIdle() { clearTimeout(idleT); if (buf) idleT = setTimeout(() => { if (!busy && !overlayOpen()) { buf = ""; render(); } }, 20000); }
+
+function press(k) {
+  if (busy || overlayOpen()) return;
+  setMsg("");
+  if (k === "clr") buf = "";
+  else if (k === "del") buf = buf.slice(0, -1);
+  else if (buf.length < LEN()) buf += k;
+  render(); armIdle();
+}
+
+/* ── 숫자판 ── */
+$("pad").innerHTML = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "clr", "0", "del"].map((k) =>
+  k === "clr" ? `<button class="key fn" data-k="clr">전체 지움</button>`
+  : k === "del" ? `<button class="key fn" data-k="del" aria-label="한 칸 지우기">← 지움</button>`
+  : `<button class="key" data-k="${k}">${k}</button>`).join("");
+$("pad").addEventListener("pointerdown", (e) => {
+  const b = e.target.closest(".key"); if (!b) return;
+  e.preventDefault();
+  b.classList.add("down"); setTimeout(() => b.classList.remove("down"), 130);
+  press(b.dataset.k);
+});
+document.addEventListener("keydown", (e) => {
+  if (/^\d$/.test(e.key)) press(e.key);
+  else if (e.key === "Backspace") press("del");
+  else if (e.key === "Escape") { if ($("result").classList.contains("on")) closeResult(); else press("clr"); }
+});
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+
+/* ── 등원 / 하원 ── */
+document.querySelectorAll("#acts .act").forEach((b) => b.addEventListener("click", () => submit(b.dataset.kind)));
+
+async function submit(kind, pick) {
+  if (busy || buf.length !== 4) return;
+  busy = true; render(); setMsg("");
+  const pin = buf;
+  try {
+    const r = await call("dev_att", { pin, kind, pick });
+    busy = false;
+    if (r.choose) { showChoose(r.choose, kind); render(); return; }   // 번호는 그대로 두고 이름만 고름
+    buf = ""; render(); showResult(r);
+  } catch (e) {
+    busy = false; buf = ""; render();
+    if (e.unpaired) return dropToken("기기 등록이 풀렸어요. 다시 등록해 주세요");
+    fail(e.message);
+  }
+}
+
+function showResult(r) {
+  last = r;
+  const t = hm(r.at);
+  let cls = r.kind, ic = "✓", what = "", sub = "", ttl = 6;
+  if (r.kind === "in") {
+    if (r.already) { cls = "note"; ic = "!"; what = "이미 등원 찍혀 있어"; sub = `${t} 에 등원했어<br>집에 갈 땐 하원을 눌러줘`; ttl = 7; }
+    else { what = `등원 ${t}`; sub = "어서 와!"; }
+  } else if (r.already) { cls = "note"; ic = "!"; what = "이미 하원 찍혀 있어"; sub = `${t} 에 하원했어`; ttl = 7; }
+  else if (r.no_in) { what = `하원 ${t}`; sub = "등원을 안 찍었네<br>다음엔 올 때도 꼭 찍어줘"; ttl = 8; }
+  else { what = `하원 ${t}`; sub = `${hm(r.in_at)} 등원 → ${t} 하원<br>잘 가!`; }
+  const o = $("result");
+  o.className = "ov " + cls;
+  $("rIc").textContent = ic; $("rName").textContent = r.name || ""; $("rWhat").textContent = what; $("rSub").innerHTML = sub;
+  $("rUndo").hidden = !(r.visit_id && !r.already);
+  $("rUndo").disabled = false; $("rUndo").textContent = "내가 아니야 · 취소";
+  o.style.setProperty("--ttl", ttl + "s");
+  $("toast").style.display = "none";
+  void o.offsetWidth; o.classList.add("on");
+  if (navigator.vibrate) try { navigator.vibrate(35); } catch (_) {}
+  clearTimeout(closeT); closeT = setTimeout(closeResult, ttl * 1000);
+}
+function closeResult() { clearTimeout(closeT); $("result").classList.remove("on"); last = null; }
+$("rOk").addEventListener("click", closeResult);
+$("rUndo").addEventListener("click", async () => {
+  const r = last; if (!r || !r.visit_id) return;
+  clearTimeout(closeT);
+  $("rUndo").disabled = true; $("rUndo").textContent = "취소하는 중…";
+  try { await call("dev_undo", { visit_id: r.visit_id, kind: r.kind }); closeResult(); toast("취소했어. 번호를 다시 눌러줘"); }
+  catch (e) { closeResult(); if (e.unpaired) return dropToken("기기 등록이 풀렸어요. 다시 등록해 주세요"); fail(e.message); }
+});
+
+/* ── 번호가 같은 학생이 있을 때 ── */
+function showChoose(list, kind) {
+  pending = kind;
+  const box = $("names"); box.innerHTML = "";
+  for (const s of list) {
+    const b = document.createElement("button");
+    b.textContent = s.name;
+    b.addEventListener("click", () => { hideChoose(false); submit(kind, s.id); });
+    box.appendChild(b);
+  }
+  $("choose").classList.add("on");
+  clearTimeout(chooseT); chooseT = setTimeout(() => hideChoose(true), 20000);
+}
+function hideChoose(clear) { clearTimeout(chooseT); $("choose").classList.remove("on"); pending = null; if (clear) { buf = ""; render(); } }
+$("cCancel").addEventListener("click", () => hideChoose(true));
+
+/* ── 기기 등록 ── */
+$("pairBtn").addEventListener("click", () => pair(buf));
+async function pair(code) {
+  if (busy || !/^\d{6}$/.test(code)) return;
+  busy = true; render(); setMsg("");
+  try {
+    const r = await call("dev_pair", { code });
+    TOKEN = r.token; LABEL = r.label || "";
+    store.set("attdev", TOKEN); store.set("attdev_label", LABEL);
+    busy = false; setMode("main"); toast("기기 등록 완료");
+  } catch (e) { busy = false; buf = ""; render(); fail(e.message); }
+}
+function dropToken(why) {
+  TOKEN = ""; LABEL = ""; store.set("attdev", ""); store.set("attdev_label", "");
+  $("result").classList.remove("on"); $("choose").classList.remove("on");
+  setMode("pair"); setMsg(why || "");
+}
+async function check() {
+  if (!TOKEN) return;
+  try { const r = await call("dev_check"); if (r.label && r.label !== LABEL) { LABEL = r.label; store.set("attdev_label", LABEL); $("devLabel").textContent = "앤서수학 · " + LABEL; } }
+  catch (e) { if (e.unpaired) dropToken("기기 등록이 풀렸어요. 다시 등록해 주세요"); }
+}
+
+/* ── 켜 두는 기기용: 화면 안 꺼지게, 전체화면, 새벽에 한 번 새로고침 ── */
+let wake = null;
+async function keepAwake() {
+  try { if ("wakeLock" in navigator && document.visibilityState === "visible" && !wake) { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => (wake = null)); } } catch (_) {}
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { keepAwake(); check(); } });
+window.addEventListener("online", () => { setNet(true); check(); });
+window.addEventListener("offline", () => setNet(false));
+const standalone = matchMedia("(display-mode: fullscreen)").matches || matchMedia("(display-mode: standalone)").matches;
+if (!standalone && document.documentElement.requestFullscreen) {
+  $("fs").hidden = false;
+  $("fs").addEventListener("click", () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); });
+  document.addEventListener("fullscreenchange", () => ($("fs").textContent = document.fullscreenElement ? "전체화면 끄기" : "전체화면"));
+}
+setInterval(check, 5 * 60e3);
+setInterval(() => {
+  const h = Number(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Seoul", hour: "numeric", hourCycle: "h23" }).format(new Date()));
+  if (Date.now() - loadedAt > 6 * 3600e3 && (h === 3 || h === 4) && !buf && !busy && !overlayOpen() && navigator.onLine) location.reload();
+}, 10 * 60e3);
+
+/* ── 시작 ── */
+setNet(navigator.onLine !== false);
+setMode(mode);
+keepAwake();
+// 원장 화면의 QR로 들어오면 코드가 주소 끝(#c=)에 붙어 옴 → 바로 등록하고 주소에서는 지움
+const hc = (location.hash.match(/c=(\d{6})/) || [])[1];
+if (location.hash) history.replaceState(null, "", location.pathname);
+if (hc) { const keep = { TOKEN, LABEL, mode }; TOKEN = ""; mode = "pair"; setMode("pair"); buf = hc; render();
+  pair(hc).then(() => { if (!TOKEN && keep.TOKEN) { TOKEN = keep.TOKEN; LABEL = keep.LABEL; setMode("main"); setMsg("등록 코드가 맞지 않아 예전 등록을 그대로 써요"); } }); }
+else check();
+</script>
+</body>
+</html>

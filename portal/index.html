@@ -71,6 +71,13 @@ button{cursor:pointer}
 .hw-now{background:var(--brand-soft);border-color:transparent}
 .hw-now .lbl{font-size:12px;font-weight:800;color:var(--bad)}
 .hw-now .txt{font-size:16px;font-weight:700;margin-top:3px}
+.att{margin-bottom:8px}
+.att .lbl{font-size:12px;font-weight:800;color:var(--muted);flex:none}
+.att-now{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;font-size:15px;font-variant-numeric:tabular-nums}
+.att details{margin-top:8px}
+.att summary{cursor:pointer}
+.att .tbl{margin-top:4px}
+.att .tbl td{font-variant-numeric:tabular-nums}
 .empty{text-align:center;color:var(--muted);padding:28px 10px;font-size:14px}
 .btn{border:0;border-radius:12px;padding:12px 14px;font-weight:700;background:var(--brand);color:#fff;width:100%}
 .btn.ghost{background:var(--navy-soft);color:var(--navy)}
@@ -128,11 +135,15 @@ const header = tag => `<div class="top"><div class="mark"><i>A</i>앤서수학</
 const foot = `<footer>앤서수학교습소 · 문의 ${PHONE}</footer>`;
 
 /* ---------------- 학부모·학생 화면 ---------------- */
-let FEED = null, TOKEN = null, TAB = "lessons";
+let FEED = null, TOKEN = null, TAB = "lessons", ATT = null, ATT_OPEN = false;
 
 async function loadPortal(){
   TOKEN = q.get("t");
-  const { data, error } = await sb.rpc("portal_feed", { p_token: TOKEN });
+  const [{ data, error }, att] = await Promise.all([
+    sb.rpc("portal_feed", { p_token: TOKEN }),
+    sb.rpc("portal_attendance", { p_token: TOKEN }).then(r => r.data || null, () => null),   // 출결은 못 읽어도 나머지는 그대로 보여 줌
+  ]);
+  ATT = att;
   if (error || !data) {
     $app.innerHTML = header() + `<div class="center">링크가 만료됐거나 올바르지 않아요.<br>학원에 새 링크를 요청해 주세요.<br><br>${PHONE}</div>`;
     return;
@@ -146,6 +157,22 @@ function cycleHtml(c, isParent){
   let dots = ""; if (total <= 20) for (let i=0;i<total;i++) dots += `<span class="${i<used?"on":""}"></span>`;
   const pay = isParent && c.pay && c.pay !== "미표기" ? `<span class="pill ${c.pay==="결제 필요"?"bad":c.pay==="매월 정산"?"navy":"ok"}">${esc(c.pay)}</span>` : "";
   return `<div class="cycle"><div class="cycle-top"><span>이번 회차 <b>${used}</b> / ${total}회</span>${pay}</div>${dots?`<div class="dots">${dots}</div>`:""}</div>`;
+}
+
+/* 출결: 학원 입구에서 찍은 등·하원 시각. 기록이 하나도 없으면 카드를 아예 안 보여 줌 */
+const fHm = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const hmK = ts => ts ? fHm.format(new Date(ts)) : "";
+function attHtml(a, isParent){
+  if (!a || !Array.isArray(a.visits) || !a.visits.length) return "";
+  const v = a.visits.find(x => x.day === a.today);   // 최신순으로 옴 → 오늘 것 중 가장 최근
+  const now = !v ? `<span class="muted">${isParent ? "오늘은 아직 기록이 없어요" : "오늘은 아직 안 찍었어"}</span>`
+    : v.in && !v.out ? `<span class="pill ok">${isParent ? "학원에 있어요" : "학원에 있음"}</span><b>등원 ${hmK(v.in)}</b>`
+    : v.in ? `<b>등원 ${hmK(v.in)} · 하원 ${hmK(v.out)}</b>`
+    : `<b>하원 ${hmK(v.out)}</b><span class="muted">등원 기록 없음</span>`;
+  const rows = a.visits.slice(0, 30).map(x => `<tr><td class="date">${md(x.day)}</td><td>${x.in ? hmK(x.in) : "-"}</td><td>${x.out ? hmK(x.out) : (x.day === a.today ? "" : "-")}</td></tr>`).join("");
+  return `<div class="card att"><div class="lesson-row"><span class="lbl">출결</span><span class="att-now">${now}</span></div>
+    <details id="att-more" ${ATT_OPEN ? "open" : ""}><summary class="muted">최근 등·하원 기록</summary>
+    <table class="tbl"><thead><tr><th>날짜</th><th>등원</th><th>하원</th></tr></thead><tbody>${rows}</tbody></table></details></div>`;
 }
 
 function annHtml(list){
@@ -222,6 +249,7 @@ function renderPortal(){
   if (TAB === "analyses") body = analysesHtml(f.analyses||[]);
   $app.innerHTML = header(isParent ? `${st.name} 학부모님` : `${st.name}`) + `
     <div class="hero"><h1>${esc(st.name)}</h1><p>${esc(sub)}</p>${cycleHtml(f.cycle, isParent)}</div>
+    ${attHtml(ATT, isParent)}
     ${latestHw ? `<div class="card hw-now"><div class="lbl">이번 숙제 · ${md(latestHw.date).replace(/<[^>]+>/g," ")} 수업</div><div class="txt">${esc(latestHw.homework)}</div></div>` : ""}
     ${annHtml(f.announcements||[])}
     <div class="tabs" role="tablist">${tabs.map(([k,v])=>`<button class="tab" role="tab" aria-selected="${TAB===k}" data-tab="${k}">${v}</button>`).join("")}</div>
@@ -231,6 +259,7 @@ function renderPortal(){
 
 function bindPortal(){
   $app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { TAB = b.dataset.tab; renderPortal(); });
+  const more = document.getElementById("att-more"); if (more) more.ontoggle = () => { ATT_OPEN = more.open; };
   $app.querySelectorAll("[data-ann]").forEach(card => {
     const head = card.querySelector(".ann-head"), body = card.querySelector(".ann-body");
     head.onclick = async () => {
@@ -320,7 +349,8 @@ function renderAdmin(){
   if (ATAB === "links") body = adminLinks(d);
   if (ATAB === "videos") body = adminVideos(d);
   $app.innerHTML = header("원장 화면") + `
-    <div class="hero"><h1>원장 화면</h1><p>재원생 ${d.students.length}명 · 노션 동기화 ${d.last_sync ? ago(d.last_sync.at) : "기록 없음"}</p></div>
+    <div class="hero"><h1>원장 화면</h1><p>재원생 ${d.students.length}명 · 노션 동기화 ${d.last_sync ? ago(d.last_sync.at) : "기록 없음"}</p>
+      <p style="margin-top:10px;opacity:1"><a class="mini" style="text-decoration:none;display:inline-block" href="../att/admin.html?t=${encodeURIComponent(ADMIN)}">오늘 출석 보기 ›</a></p></div>
     <div class="admin-tabs" role="tablist">${tabs.map(([k,v])=>`<button class="tab" role="tab" aria-selected="${ATAB===k}" data-atab="${k}">${v}</button>`).join("")}</div>
     <div>${body}</div>`;
   bindAdmin();

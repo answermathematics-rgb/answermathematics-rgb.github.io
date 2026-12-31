@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1E2A44">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon-192.png">
+<title>출결 · 앤서수학</title>
+<style>
+  :root { --red:#B62A1D; --navy:#1E2A44; --bg:#F6F7F9; --line:#E3E6EB; --muted:#6B7280; --green:#1F8A5B; --amber:#B45309; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:var(--navy); font-family:-apple-system,"Pretendard","Noto Sans KR","Malgun Gothic",sans-serif; }
+  button, input, select { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  [hidden] { display:none !important; }
+  .top { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line); }
+  .head { display:flex; align-items:center; gap:10px; padding:14px 16px 8px; max-width:760px; margin:0 auto; }
+  .head .bar { width:5px; height:22px; background:var(--red); border-radius:2px; }
+  .head h1 { margin:0; font-size:18px; font-weight:800; }
+  .head .lk { font-size:13px; color:var(--muted); text-decoration:none; border:1px solid var(--line); border-radius:8px; padding:4px 9px; white-space:nowrap; }
+  .head .live { margin-left:auto; font-size:12px; color:var(--muted); white-space:nowrap; }
+  .nav { display:flex; align-items:center; gap:6px; padding:2px 12px 12px; max-width:760px; margin:0 auto; }
+  .nb { flex:none; width:40px; height:40px; border:1.5px solid var(--line); background:#fff; border-radius:10px; font-size:14px; }
+  .nb:disabled { opacity:.35; }
+  #day { flex:1; min-width:0; height:40px; border:1.5px solid var(--line); border-radius:10px; padding:0 10px; font-size:16px; font-weight:700; background:#fff; }
+  .dq { flex:none; height:40px; border:1.5px solid var(--line); background:#fff; border-radius:10px; padding:0 14px; font-size:14px; font-weight:700; }
+  .dq.on { background:var(--navy); color:#fff; border-color:var(--navy); }
+  .pane { padding:12px 12px 80px; max-width:760px; margin:0 auto; }
+  .sum { display:flex; flex-wrap:wrap; gap:6px; margin:2px 2px 12px; align-items:center; }
+  .sum .big { font-size:17px; font-weight:800; margin-right:4px; }
+  .pill { display:inline-flex; align-items:center; font-size:12px; font-weight:700; border-radius:999px; padding:3px 9px; white-space:nowrap; }
+  .pill.ok { background:#E3F4EC; color:var(--green); } .pill.warn { background:#FDF1DC; color:var(--amber); }
+  .pill.bad { background:#FBE6E3; color:var(--red); } .pill.navy { background:#E8ECF4; color:var(--navy); }
+  .note { background:#fff; border:1px solid var(--line); border-left:4px solid var(--amber); border-radius:12px; padding:10px 12px; margin-bottom:8px; font-size:14px; line-height:1.55; }
+  .note.bad { border-left-color:var(--red); }
+  .note b { font-weight:800; }
+  .note .li { display:flex; align-items:center; gap:8px; padding:5px 0; border-top:1px dashed var(--line); margin-top:6px; }
+  .note .li span { flex:1; min-width:0; }
+  .hs { width:100%; border-collapse:separate; border-spacing:0; background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden; font-size:15px; margin-bottom:10px; }
+  .hs th, .hs td { padding:10px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:middle; }
+  .hs tr:last-child td { border-bottom:0; }
+  .hs th { background:#F1F3F6; font-size:12px; color:var(--muted); font-weight:700; }
+  .hs td.t { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .hs td.t b { font-size:16px; }
+  .hs td.d { color:var(--muted); font-size:13px; white-space:nowrap; text-align:right; }
+  .hs tr.click { cursor:pointer; }
+  .hs tr.click:hover td { background:#FAFBFC; }
+  .hs .nm { font-weight:800; font-size:16px; }
+  .hs .meta { font-size:12px; color:var(--muted); margin-top:1px; }
+  .ed { font-style:normal; font-size:11px; color:var(--muted); margin-left:3px; }
+  .empty { text-align:center; color:var(--muted); padding:34px 10px; line-height:1.6; background:#fff; border:1px solid var(--line); border-radius:12px; margin-bottom:10px; }
+  .btn { border:0; border-radius:12px; font-size:16px; font-weight:800; padding:13px; width:100%; }
+  .btn.red { background:var(--red); color:#fff; } .btn.navy { background:var(--navy); color:#fff; }
+  .btn.ghost { background:#fff; border:1px solid var(--line); color:var(--navy); font-size:15px; font-weight:700; }
+  .btn:disabled { opacity:.45; }
+  .mini { border:1.5px solid var(--line); background:#fff; border-radius:9px; padding:6px 10px; font-size:13px; font-weight:700; white-space:nowrap; }
+  .mini.red { color:var(--red); }
+  .sec { font-size:13px; color:var(--muted); font-weight:700; margin:22px 4px 8px; }
+  .hint { font-size:13px; color:var(--muted); margin:0 4px 8px; line-height:1.5; }
+  details.box { background:#fff; border:1px solid var(--line); border-radius:12px; padding:0 12px; margin-top:10px; }
+  details.box summary { padding:12px 0; font-weight:700; font-size:14px; cursor:pointer; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; padding:0 0 12px; }
+  .chip { border:1.5px solid var(--line); background:#fff; border-radius:999px; padding:6px 12px; font-size:14px; font-weight:700; }
+  .chip small { font-weight:500; color:var(--muted); margin-left:4px; }
+  .dev { display:flex; align-items:center; gap:10px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:8px; font-size:14px; }
+  .dev div { flex:1; min-width:0; } .dev small { display:block; color:var(--muted); font-size:12px; margin-top:1px; }
+  .pinrow { display:flex; gap:8px; }
+  .pinrow select { flex:2; min-width:0; } .pinrow input { flex:1; min-width:0; text-align:center; letter-spacing:4px; }
+  .pinrow select, .pinrow input, .f input, .f select { height:44px; border:1.5px solid var(--line); border-radius:10px; padding:0 10px; background:#fff; font-size:16px; }
+  .pinrow button { flex:none; }
+  #sheet { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:flex-end; justify-content:center; z-index:30; }
+  #sheet.on { display:flex; }
+  #sheet .box { background:#fff; width:100%; max-width:520px; border-radius:18px 18px 0 0; padding:20px 16px calc(22px + env(safe-area-inset-bottom)); max-height:92vh; overflow:auto; }
+  @media (min-width:600px) { #sheet { align-items:center; } #sheet .box { border-radius:18px; } }
+  #sheet .t { font-size:18px; font-weight:800; margin-bottom:4px; }
+  #sheet .d { color:var(--muted); font-size:14px; margin-bottom:14px; line-height:1.5; }
+  .f { display:grid; gap:5px; font-size:13px; color:var(--muted); margin-bottom:12px; }
+  .f .line { display:flex; gap:6px; } .f .line input { flex:1; min-width:0; }
+  .row { display:flex; gap:8px; margin-top:6px; } .row .btn { flex:1; }
+  .err { color:var(--red); font-size:14px; font-weight:700; min-height:20px; margin:2px 0 6px; }
+  .code { font-size:44px; font-weight:800; letter-spacing:6px; text-align:center; font-variant-numeric:tabular-nums; margin:6px 0 2px; }
+  .qr { display:grid; place-items:center; margin:10px 0 6px; }
+  .qr svg { width:200px; height:200px; border:1px solid var(--line); border-radius:8px; }
+  .steps { font-size:14px; line-height:1.7; margin:8px 0 4px; }
+  .steps code { background:#F1F3F6; border-radius:6px; padding:2px 6px; font-size:13px; -webkit-user-select:all; user-select:all; }
+  #toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--navy); color:#fff; padding:11px 16px; border-radius:10px; font-size:14px; display:none; z-index:40; white-space:nowrap; pointer-events:none; }
+  #sheet.on ~ #toast { bottom:auto; top:14px; }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="head"><div class="bar"></div><h1>출결</h1><a class="lk" href="../q/admin.html">질문 대기열</a><span class="live" id="live">…</span></div>
+  <div class="nav">
+    <button class="nb" id="prev" aria-label="전날">◀</button>
+    <input type="date" id="day" aria-label="날짜">
+    <button class="nb" id="next" aria-label="다음 날">▶</button>
+    <button class="dq" id="today">오늘</button>
+  </div>
+</div>
+
+<div class="pane" id="pane"><div class="empty">불러오는 중…</div></div>
+
+<div id="sheet"><div class="box" id="sheetBox"></div></div>
+<div id="toast"></div>
+
+<script src="vendor/qrcode.min.js"></script>
+<script>
+// 원장 출결 화면 — 날짜별 등·하원 현황, 직접 넣기·고치기, 입구 기기 등록, 학생 번호
+const FN = "https://hddsyoaymvpfcloqthyv.supabase.co/functions/v1/att";
+const ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhkZHN5b2F5bXZwZmNsb3F0aHl2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODExODUwNzcsImV4cCI6MjA5Njc2MTA3N30._x8RtDqIACVr2AC7u5VXbntbmderTw4sV4t3zkp6dC0";
+const params = new URLSearchParams(location.search);
+let TOKEN = params.get("t") || "";
+try { if (TOKEN) localStorage.setItem("qa", TOKEN); else TOKEN = localStorage.getItem("qa") || ""; } catch (_) {}
+if (params.get("t")) history.replaceState(null, "", location.pathname);
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const toast = (m) => { const t = $("toast"); t.textContent = m; t.style.display = "block"; clearTimeout(toast._t); toast._t = setTimeout(() => (t.style.display = "none"), 2800); };
+async function call(action, body = {}) {
+  let r, j;
+  try {
+    r = await fetch(FN, { method: "POST", headers: { "content-type": "application/json", apikey: ANON, authorization: "Bearer " + ANON },
+      body: JSON.stringify({ action, token: TOKEN, ...body }) });
+    j = await r.json().catch(() => ({}));
+  } catch (_) { throw new Error("인터넷 연결을 확인해 주세요"); }
+  if (!r.ok) { const e = new Error(j.error || "오류 " + r.status); e.status = r.status; throw e; }
+  return j;
+}
+
+const DOW = "일월화수목금토";
+const fTime = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const hm = (iso) => (iso ? fTime.format(new Date(iso)) : "");
+const dayLabel = (d) => { const t = new Date(d + "T00:00:00+09:00"); const k = new Date(t.getTime() + 9 * 3600e3); return `${k.getUTCMonth() + 1}/${k.getUTCDate()}(${DOW[k.getUTCDay()]})`; };
+const addDays = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 86400e3).toISOString().slice(0, 10);
+const dur = (a, b) => { if (!a || !b) return ""; const m = Math.round((new Date(b) - new Date(a)) / 60000); return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간${m % 60 ? " " + (m % 60) + "분" : ""}`; };
+const since = (iso) => { if (!iso) return "기록 없음"; const m = Math.floor((Date.now() - new Date(iso)) / 60000); return m < 1 ? "방금" : m < 60 ? `${m}분 전` : m < 1440 ? `${Math.floor(m / 60)}시간 전` : `${Math.floor(m / 1440)}일 전`; };
+
+let DATA = null, DAY = "", SMAP = new Map(), openAfter = "";
+
+async function load(day, quiet) {
+  try {
+    const d = await call("admin_day", { day: day || "" });
+    DATA = d; DAY = d.day; SMAP = new Map(d.students.map((s) => [s.id, s]));
+    render();
+    $("live").textContent = hm(new Date().toISOString()) + " 기준";
+    if (openAfter) { const v = d.visits.find((x) => x.id === openAfter); openAfter = ""; if (v) editVisit(v); }
+  } catch (e) {
+    if (quiet) return;
+    $("pane").innerHTML = `<div class="empty">${e.status === 401 ? "원장 링크로 들어와 주세요.<br>질문 대기열 화면을 열어 둔 기기에서는 바로 열려요." : esc(e.message)}</div>`;
+    $("live").textContent = "";
+  }
+}
+
+function render() {
+  const d = DATA, isToday = d.day === d.today, vs = d.visits.slice().sort((a, b) => new Date(a.in_at || a.out_at) - new Date(b.in_at || b.out_at));
+  $("day").value = d.day; $("day").max = d.today;
+  $("next").disabled = d.day >= d.today; $("today").classList.toggle("on", isToday);
+
+  const came = new Set(vs.map((v) => v.student_id));
+  const inside = new Set(vs.filter((v) => v.in_at && !v.out_at).map((v) => v.student_id));
+  let sum = `<span class="big">${dayLabel(d.day)}</span><span class="pill navy">등원 ${came.size}명</span>`;
+  if (isToday) sum += `<span class="pill ok">지금 학원에 ${inside.size}명</span>`;
+  else if (inside.size) sum += `<span class="pill bad">하원 안 찍음 ${inside.size}명</span>`;
+
+  // 알림 카드
+  let notes = "";
+  if (d.open_before.length) {
+    notes += `<div class="note bad"><b>하원을 안 찍고 간 기록 ${d.open_before.length}건</b> (최근 2주) — 누르면 그날로 가서 고칠 수 있어요.` +
+      d.open_before.map((v) => `<div class="li"><span>${dayLabel(v.day)} <b>${esc(v.name)}</b> · 등원 ${hm(v.in_at)}</span><button class="mini" data-fix="${v.id}" data-day="${v.day}">고치기</button></div>`).join("") + `</div>`;
+  }
+  for (const names of d.collisions) {
+    notes += `<div class="note"><b>번호가 같은 학생</b>: ${names.map(esc).join(" · ")} — 지금은 이름을 골라서 찍고 있어요. 아래 '학생 번호'에서 한 명 번호를 바꾸면 고르는 단계가 없어져요.</div>`;
+  }
+  const noPin = d.students.filter((s) => !s.has_pin);
+  if (noPin.length) {
+    notes += `<div class="note"><b>번호 없는 학생 ${noPin.length}명</b>: ${noPin.map((s) => esc(s.name)).join(", ")} — 아래 '학생 번호'에서 정해 주거나, 질문 공기계에 한 번 로그인하면 생겨요.</div>`;
+  }
+  if (d.fails >= 10) notes += `<div class="note">이 날 틀린 번호가 ${d.fails}번 눌렸어요.</div>`;
+  if (isToday && !d.devices.some((x) => x.paired)) {
+    notes += `<div class="note bad"><b>입구 기기가 아직 없어요.</b> 아래 '입구 기기 등록'으로 한 번만 등록하면 학생들이 찍을 수 있어요.</div>`;
+  }
+
+  // 표
+  const rows = vs.map((v) => {
+    const s = SMAP.get(v.student_id);
+    const sub = [s ? [s.school, s.grade].filter(Boolean).join(" ") : "", v.note || ""].filter(Boolean).join(" · ");
+    const mark = (src) => (src === "admin" ? `<i class="ed" title="직접 넣은 시각">✎</i>` : "");
+    const tin = v.in_at ? `<b>${hm(v.in_at)}</b>${mark(v.in_src)}` : `<span class="pill warn">안 찍음</span>`;
+    const tout = v.out_at ? `<b>${hm(v.out_at)}</b>${mark(v.out_src)}` : isToday ? `<span class="pill ok">학원에 있음</span>` : `<span class="pill bad">안 찍음</span>`;
+    return `<tr class="click" data-v="${v.id}"><td><div class="nm">${esc(v.name)}</div>${sub ? `<div class="meta">${esc(sub)}</div>` : ""}</td>
+      <td class="t">${tin}</td><td class="t">${tout}</td><td class="d">${dur(v.in_at, v.out_at)}</td></tr>`;
+  }).join("");
+  const table = vs.length
+    ? `<table class="hs"><thead><tr><th>학생</th><th>등원</th><th>하원</th><th style="text-align:right">머문 시간</th></tr></thead><tbody>${rows}</tbody></table>`
+    : `<div class="empty">${isToday ? "오늘은 아직 찍힌 기록이 없어요." : "이 날은 기록이 없어요."}</div>`;
+
+  const rest = d.students.filter((s) => !came.has(s.id));
+  const absent = rest.length ? `<details class="box"><summary>${isToday ? "아직 안 찍은 학생" : "이 날 기록이 없는 학생"} ${rest.length}명</summary>
+    <div class="hint" style="margin:0 0 8px">이름을 누르면 직접 넣을 수 있어요.</div>
+    <div class="chips">${rest.map((s) => `<button class="chip" data-add="${s.id}">${esc(s.name)}${s.school ? `<small>${esc(s.school)}</small>` : ""}</button>`).join("")}</div></details>` : "";
+
+  // 입구 기기
+  const devs = d.devices.length
+    ? d.devices.map((x) => `<div class="dev"><div><b>${esc(x.label || "입구")}</b>${x.paired ? "" : ` <span class="pill warn">등록 기다리는 중</span>`}
+        <small>${x.paired ? `등록 ${dayLabel(new Date(new Date(x.paired_at).getTime() + 9 * 3600e3).toISOString().slice(0, 10))} · 마지막 연결 ${since(x.last_seen_at)}` : "기기에서 코드를 누르면 등록돼요"}</small></div>
+        <button class="mini red" data-revoke="${x.id}">${x.paired ? "등록 해제" : "취소"}</button></div>`).join("")
+    : `<div class="hint">등록된 기기가 없어요.</div>`;
+
+  // 학생 번호
+  const opts = d.students.map((s) => `<option value="${s.id}">${esc(s.name)}${s.has_pin ? "" : " (번호 없음)"}</option>`).join("");
+
+  $("pane").innerHTML = `
+    <div class="sum">${sum}</div>
+    ${table}
+    <button class="btn ghost" id="addBtn">+ 직접 넣기</button>
+    ${absent}
+    ${notes ? `<div class="sec">확인할 것</div>${notes}` : ""}
+    <div class="sec">입구 기기</div>
+    <div class="hint">입구에 둘 폰·태블릿을 한 번 등록하면, 학생이 번호 4자리를 누르고 등원/하원을 찍어요.</div>
+    ${devs}
+    <button class="btn ghost" id="pairBtn">입구 기기 등록</button>
+    <div class="sec">학생 번호</div>
+    <div class="hint">출결 번호는 질문 공기계 비밀번호와 같은 번호예요. 여기서 정하거나 바꾸면 공기계 로그인 번호도 같이 바뀌어요.</div>
+    <div class="pinrow"><select id="pinStu"><option value="">학생 선택</option>${opts}</select>
+      <input id="pinVal" inputmode="numeric" maxlength="4" placeholder="4자리" autocomplete="off"><button class="mini" id="pinSave">저장</button></div>
+    <div class="err" id="pinErr"></div>`;
+}
+
+/* ── 아래에서 올라오는 창 ── */
+const sheetOpen = () => $("sheet").classList.contains("on");
+function openSheet(html) { $("sheetBox").innerHTML = html; $("sheet").classList.add("on"); }
+function closeSheet() { $("sheet").classList.remove("on"); $("sheetBox").innerHTML = ""; clearInterval(pairPoll); }
+$("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) closeSheet(); });
+// 한 번 더 눌러야 실행되는 단추 (지우기·해제)
+function twice(btn, label, fn) {
+  if (btn.dataset.armed) return fn();
+  btn.dataset.armed = "1"; const old = btn.textContent; btn.textContent = label;
+  setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = old; } }, 3500);
+}
+
+function visitForm(title, desc, v, students) {
+  openSheet(`
+    <div class="t">${title}</div><div class="d">${desc}</div>
+    ${students ? `<label class="f">학생<select id="fStu">${students}</select></label>` : ""}
+    <div class="f"><label for="fIn">등원 시각</label><div class="line"><input type="time" id="fIn" value="${v.in || ""}"><button class="mini" data-now="fIn">지금</button><button class="mini" data-clear="fIn">비우기</button></div></div>
+    <div class="f"><label for="fOut">하원 시각</label><div class="line"><input type="time" id="fOut" value="${v.out || ""}"><button class="mini" data-now="fOut">지금</button><button class="mini" data-clear="fOut">비우기</button></div></div>
+    <label class="f">메모 (선택)<input id="fNote" maxlength="200" value="${esc(v.note || "")}" placeholder="예: 번호 잊어서 직접 넣음"></label>
+    <div class="err" id="fErr"></div>
+    <div class="row"><button class="btn navy" id="fSave">저장</button>${v.id ? `<button class="btn ghost" id="fDel" style="color:var(--red)">삭제</button>` : ""}<button class="btn ghost" id="fClose">닫기</button></div>`);
+  $("sheetBox").querySelectorAll("[data-now]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); $(b.dataset.now).value = hm(new Date().toISOString()); }));
+  $("sheetBox").querySelectorAll("[data-clear]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); $(b.dataset.clear).value = ""; }));
+  $("fClose").addEventListener("click", closeSheet);
+}
+function editVisit(v) {
+  visitForm(`${esc(v.name)} · ${dayLabel(DAY)}`, "시각을 고치거나 빠진 시각을 채워요.", { id: v.id, in: hm(v.in_at), out: hm(v.out_at), note: v.note });
+  $("fSave").addEventListener("click", async () => {
+    $("fSave").disabled = true; $("fErr").textContent = "";
+    try { await call("admin_set", { visit_id: v.id, in: $("fIn").value, out: $("fOut").value, note: $("fNote").value }); closeSheet(); toast("저장했어요"); load(DAY); }
+    catch (e) { $("fErr").textContent = e.message; $("fSave").disabled = false; }
+  });
+  $("fDel").addEventListener("click", () => twice($("fDel"), "한 번 더 누르면 삭제", async () => {
+    try { await call("admin_del", { visit_id: v.id }); closeSheet(); toast("기록을 지웠어요"); load(DAY); }
+    catch (e) { $("fErr").textContent = e.message; }
+  }));
+}
+function addVisit(sid) {
+  const isToday = DAY === DATA.today;
+  const opts = `<option value="">학생 선택</option>` + DATA.students.map((s) => `<option value="${s.id}" ${s.id === sid ? "selected" : ""}>${esc(s.name)}</option>`).join("");
+  visitForm(`직접 넣기 · ${dayLabel(DAY)}`, "학생이 못 찍었을 때 대신 넣어요.", { in: isToday ? hm(new Date().toISOString()) : "" }, opts);
+  $("fSave").addEventListener("click", async () => {
+    if (!$("fStu").value) { $("fErr").textContent = "학생을 골라 주세요"; return; }
+    $("fSave").disabled = true; $("fErr").textContent = "";
+    try { await call("admin_set", { student_id: $("fStu").value, day: DAY, in: $("fIn").value, out: $("fOut").value, note: $("fNote").value }); closeSheet(); toast("넣었어요"); load(DAY); }
+    catch (e) { $("fErr").textContent = e.message; $("fSave").disabled = false; }
+  });
+}
+
+/* ── 입구 기기 등록: 6자리 코드(10분) + QR ── */
+let pairPoll = 0;
+function qrSvg(text) {
+  const q = qrcode(0, "M"); q.addData(text); q.make();
+  const n = q.getModuleCount(); let p = "";
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) p += `M${c},${r}h1v1h-1z`;
+  return `<svg viewBox="-3 -3 ${n + 6} ${n + 6}" shape-rendering="crispEdges" role="img" aria-label="입구 기기 등록 QR"><rect x="-3" y="-3" width="${n + 6}" height="${n + 6}" fill="#fff"/><path d="${p}" fill="#000"/></svg>`;
+}
+async function startPair() {
+  let r;
+  try { r = await call("admin_pair_new", {}); } catch (e) { toast(e.message); return; }
+  const base = location.origin + location.pathname.replace(/admin\.html$/, "");
+  const before = DATA.devices.filter((x) => x.paired).length;
+  openSheet(`
+    <div class="t">입구 기기 등록</div>
+    <div class="d">입구에 둘 폰·태블릿의 <b>카메라로 QR을 찍으면</b> 바로 등록돼요. (10분 동안만 쓸 수 있는 코드)</div>
+    <div class="qr">${qrSvg(base + "#c=" + r.code)}</div>
+    <div class="steps">QR이 안 되면 ① 그 기기에서 <code>${esc(base.replace(/^https?:\/\//, ""))}</code> 열고 ② 아래 코드 누르기</div>
+    <div class="code">${r.code.slice(0, 3)} ${r.code.slice(3)}</div>
+    <div class="err" id="pErr" style="color:var(--green);text-align:center"></div>
+    <div class="row"><button class="btn ghost" id="fClose">닫기</button></div>`);
+  $("fClose").addEventListener("click", () => { closeSheet(); load(DAY, true); });
+  clearInterval(pairPoll);
+  pairPoll = setInterval(async () => {
+    try { const d = await call("admin_day", { day: DAY }); if (d.devices.filter((x) => x.paired).length > before) { clearInterval(pairPoll); DATA = d; SMAP = new Map(d.students.map((s) => [s.id, s])); closeSheet(); render(); toast("입구 기기가 등록됐어요"); } } catch (_) {}
+    if (new Date(r.expires_at) < new Date()) { clearInterval(pairPoll); if ($("pErr")) { $("pErr").style.color = "var(--red)"; $("pErr").textContent = "코드 시간이 지났어요. 닫고 다시 눌러 주세요."; } }
+  }, 3000);
+}
+
+/* ── 눌렀을 때 ── */
+$("pane").addEventListener("click", async (e) => {
+  const t = e.target.closest("button, tr.click"); if (!t) return;
+  if (t.matches("tr.click")) { const v = DATA.visits.find((x) => x.id === t.dataset.v); if (v) editVisit(v); return; }
+  if (t.id === "addBtn") return addVisit("");
+  if (t.dataset.add) return addVisit(t.dataset.add);
+  if (t.dataset.fix) { openAfter = t.dataset.fix; return load(t.dataset.day); }
+  if (t.id === "pairBtn") return startPair();
+  if (t.dataset.revoke) return twice(t, "한 번 더 누르면 해제", async () => { try { await call("admin_device_revoke", { id: t.dataset.revoke }); toast("해제했어요"); load(DAY); } catch (err) { toast(err.message); } });
+  if (t.id === "pinSave") {
+    const sid = $("pinStu").value, pin = $("pinVal").value.trim(); $("pinErr").textContent = "";
+    if (!sid) { $("pinErr").textContent = "학생을 골라 주세요"; return; }
+    if (!/^\d{4}$/.test(pin)) { $("pinErr").textContent = "숫자 4자리로 정해 주세요"; return; }
+    t.disabled = true;
+    try { const r = await call("admin_set_pin", { student_id: sid, pin }); toast(`${r.name} 번호를 정했어요`); load(DAY); }
+    catch (err) { $("pinErr").textContent = err.message; t.disabled = false; }
+  }
+});
+$("day").addEventListener("change", () => { if ($("day").value) load($("day").value); });
+$("prev").addEventListener("click", () => { if (DATA) load(addDays(DAY, -1)); });
+$("next").addEventListener("click", () => { if (DATA && DAY < DATA.today) load(addDays(DAY, 1)); });
+$("today").addEventListener("click", () => load(""));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && sheetOpen()) closeSheet(); });
+
+// 오늘 화면은 20초마다 새로 읽음 (창이 열려 있거나 번호를 치는 중이면 건드리지 않음)
+setInterval(() => {
+  if (!DATA || DAY !== DATA.today || document.visibilityState !== "visible" || sheetOpen()) return;
+  const a = document.activeElement; if (a && (a.id === "pinVal" || a.id === "pinStu")) return;
+  if (($("pinVal") && $("pinVal").value) || ($("pinStu") && $("pinStu").value)) return;
+  if (document.querySelector("details.box[open]")) return;
+  load(DAY, true);
+}, 20000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && DATA && DAY === DATA.today && !sheetOpen()) load(DAY, true); });
+
+if (TOKEN) load(""); else { $("pane").innerHTML = `<div class="empty">원장 링크로 들어와 주세요.<br>질문 대기열 화면을 열어 둔 기기에서는 바로 열려요.</div>`; $("live").textContent = ""; }
+</script>
+</body>
+</html>

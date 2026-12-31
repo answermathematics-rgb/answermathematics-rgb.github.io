@@ -147,7 +147,11 @@ async function load(day, quiet) {
     if (openAfter) { const v = d.visits.find((x) => x.id === openAfter); openAfter = ""; if (v) editVisit(v); }
   } catch (e) {
     if (quiet) return;
-    $("pane").innerHTML = `<div class="empty">${e.status === 401 ? "원장 링크로 들어와 주세요.<br>질문 대기열 화면을 열어 둔 기기에서는 바로 열려요." : esc(e.message)}</div>`;
+    // 링크 문제(401)가 아니면 잠깐의 연결·서버 문제 → 다시 불러올 수 있게
+    $("pane").innerHTML = e.status === 401
+      ? `<div class="empty">원장 링크로 들어와 주세요.<br>질문 대기열 화면을 열어 둔 기기에서는 바로 열려요.</div>`
+      : `<div class="empty">${esc(e.message)}<br><br><button class="mini" id="retry">다시 불러오기</button></div>`;
+    const rb = $("retry"); if (rb) rb.addEventListener("click", () => load(day));
     $("live").textContent = "";
   }
 }

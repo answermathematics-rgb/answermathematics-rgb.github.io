@@ -84,6 +84,37 @@
   #modal .row { display:flex; gap:8px; }
   #toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:var(--navy); color:#fff; padding:11px 16px; border-radius:10px; font-size:14px; display:none; z-index:40; }
 
+  #plist .pr>b {flex:none;margin-right:8px}
+  #plist .pr>span {flex-wrap:wrap;justify-content:flex-end;row-gap:5px}
+  #plist [data-pick] {margin-left:6px;padding:8px 12px;font-size:14px;color:var(--navy)}
+  #pickPanel {width:min(710px,96vw);max-width:96vw;max-height:92vh;max-height:92dvh;padding:16px;border:0;border-radius:16px;color:var(--navy);margin:auto}
+  #pickPanel[open] {display:flex;flex-direction:column;gap:10px}
+  #pickPanel::backdrop {background:rgba(12,21,40,.54)}
+  #pickPanel .pickRow {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  #pickPanel .btn {flex:1;font-size:15px;padding:13px 6px}
+  #pickPanel button:not(:disabled),#pickList label {cursor:pointer}
+  #pickPanel small,#pickNote {font-size:13px;line-height:1.55;color:#515e72;word-break:keep-all}
+  #pickList,#pickPreview {overflow:auto;overscroll-behavior:contain;min-height:72px}
+  #pickList label {display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:9px 4px;font-size:14px}
+  #pickList label:has(:checked) {background:#f2f5fb}
+  #pickList input {flex:none;width:19px;height:19px;accent-color:var(--navy)}
+  #pickList img {width:clamp(72px,24vw,155px);height:77px;object-fit:contain;background:#fafafa}
+  #pickList span {min-width:0;overflow-wrap:anywhere}
+  #pickList small {display:block}
+  #pickPanel .warn {color:#a02b21}
+  #pickPreview img {display:block;width:100%;border:1px solid var(--line);margin-bottom:8px}
+  #pickPanel [hidden] {display:none!important}
+  #mfArea {position:fixed;top:0;left:-20000px;width:190mm;background:white}
+  #mfArea .sh-page {height:277mm!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important}
+  @media(max-width:720px){
+    #pPrint .opts,#plist .pr {flex-wrap:wrap;gap:5px}
+    #pPrint .opts input[type=date] {max-width:44%}
+    #plist .pr>span {justify-content:flex-start}
+    #plist .pr button {padding:8px 9px!important;margin-left:4px!important}
+    #pickPanel {padding:12px}
+    #pickPanel .dq {padding:8px;font-size:13px}
+  }
+  @media print {#pickPanel,#mfArea,#pickPanel::backdrop {display:none!important}}
   /* ───── 출력물 ───── */
   #printArea { display:none; }
   /* PDF 만들 때만 쓰는 숨은 조판 영역 (A4 여백 10mm 안쪽 190×277mm) */
@@ -405,6 +436,130 @@ async function fetchRange(incl) {
 }
 const printLabel = () => { const [a, z] = rng(); return a !== z ? `${shortDay(a)} ~ ${shortDay(z)}` : a !== todayKst() ? shortDay(a) : ""; };
 const fileRange = () => { const [a, z] = rng(); return a !== z ? `${fileDay(a)}-${fileDay(z)}` : fileDay(a); };
+// 원장용 문항 선택과 답지 없는 연습용 PDF. 파일은 직접 저장한다.
+function mfBlock(q) {
+  const t = q.typed, f = t?.figure;
+  if (t?.cut || t?.incomplete) return "문제 잘림";
+  if (!t || q.ocr_status !== "done") return "문자 인식 미완료";
+  if (AnswerSheet.usePhoto(q) || typeof t.body !== "string" || t.confidence === "low") return "원본 사진 또는 인식 확인 필요";
+  if (t.choices != null && (!Array.isArray(t.choices) || t.choices.some(x => typeof x !== "string" || !x.trim()))) return "선택지 확인 필요";
+  let content = [t.body, ...(t.choices || [])].join("\n");
+  if (f?.present) {
+    if (f.use_crop || typeof f.svg !== "string" || !f.svg || /<!|<\?|\burl\s*\(|@import/i.test(f.svg)) return "사진 대신 다시 그린 도형 필요";
+    const doc = new DOMParser().parseFromString(f.svg,"image/svg+xml");
+    const root = doc.documentElement;
+    if (root.localName !== "svg" || root.namespaceURI !== "http://www.w3.org/2000/svg" ||
+        [...doc.querySelectorAll("*")].some(el =>
+          !/^(svg|g|path|rect|line|circle|ellipse|polyline|polygon|text|tspan|defs|clipPath)$/.test(el.localName) ||
+          [...el.attributes].some(a => /^(on|href$|src$|style$)/i.test(a.localName) || /\burl\s*\(|data:|javascript:|\\/i.test(a.value))
+        )) return "도형 형식 확인 필요";
+    content += "\n"+root.textContent;
+  }
+  const flat = content.replace(/\s/g,"");
+  if ([q.students?.name,q.students?.school,q.student_id,q.id].some(x => x && String(x).length >= 2 && flat.includes(String(x).replace(/\s/g,""))) ||
+      /01[016789][.-]?\d{3,4}[.-]?\d{4}|https?:|@|이름[:：]|학번[:：]|(?:정답|해설|풀이)[:：]|\[판독불가\]/i.test(flat)) return "개인정보·본문 확인 필요";
+  return "";
+}
+function mfItems(qs) {
+  if (!qs.length || qs.some(mfBlock)) throw new Error("표시된 문항을 해제해 주세요.");
+  return qs.map(({typed:t}, i) => ({
+    id:String(i+1),student_id:"set",ocr_status:"done",typed:{
+      body:t.body,choices:t.choices || [],figure:t.figure?.present ?
+        {present:true,svg:t.figure.svg,manual:!!t.figure.manual,big:!!t.figure.big} : null
+    }
+  }));
+}
+async function buildMfPdf(qs, preview) {
+  const clean = mfItems(qs);
+  await Promise.all([loadJs("vendor/html2canvas.min.js"),loadJs("vendor/jspdf.umd.min.js")]);
+  if (!window.jspdf || !window.html2canvas || !window.renderMathInElement) throw new Error("PDF 도구를 불러오지 못했어요. 새로고침 후 다시 시도해 주세요.");
+  const area = document.createElement("div");
+  area.id = "mfArea"; area.setAttribute("aria-hidden","true"); document.body.append(area);
+  try {
+    await AnswerSheet.build(area,clean,{label:" ",answers:false});
+    area.querySelectorAll(".sh-head,.sh-pfoot").forEach(el=>el.remove());
+    const cells = [...area.querySelectorAll(".sh-q[data-id]")];
+    if (cells.length !== clean.length || area.querySelector(".photo,.sh-apage,.katex-error") ||
+        area.querySelectorAll(".fig img").length !== clean.filter(q=>q.typed.figure).length ||
+        [...area.querySelectorAll("img")].some(im=>!im.src.startsWith("data:image/svg+xml") || !im.naturalWidth) ||
+        cells.some(el=>!el.querySelector(".body") || el.scrollHeight > el.clientHeight+1 || el.scrollWidth > el.clientWidth+1))
+      throw new Error("수식·도형이 빠지거나 잘린 문항이 있어요. 문항 수를 줄여 다시 확인해 주세요.");
+    const pdf = new jspdf.jsPDF({unit:"mm",format:"a4"});
+    let n=0;
+    for (const page of area.querySelectorAll(".sh-page")) {
+      const c = await html2canvas(page,{scale:2.5,backgroundColor:"#fff",logging:false,
+        ignoreElements: el=>el.parentElement === document.body && el !== area});
+      const img = new Image(); img.alt = "PDF "+(n+1)+"쪽"; img.src = c.toDataURL("image/jpeg",.94);
+      c.width = c.height = 0;
+      if (n++) pdf.addPage();
+      pdf.addImage(img.src,"JPEG",10,10,190,277);
+      preview.append(img);
+    }
+    if (!n || pdf.output("arraybuffer").byteLength > 50000000) throw new Error("50MB 이내로 저장할 수 있도록 문항 수를 줄여 주세요.");
+    return pdf;
+  } finally { area.remove(); }
+}
+function openPick(qs) {
+  if (!qs.length || $("pickPanel")) return;
+  const dlg = document.createElement("dialog"), reasons = qs.map(mfBlock);
+  dlg.id = "pickPanel"; dlg.setAttribute("aria-labelledby","pickTitle");
+  dlg.innerHTML = `<div class="pickRow"><b id="pickTitle">${esc(qs[0].students?.name)} · 문항 선택</b>
+      <button class="undo" id="pickClose" style="margin-left:auto">닫기</button></div>
+    <div class="pickRow" id="pickTools"><button class="dq" id="pickAll">전체 선택</button>
+      <button class="dq" id="pickNone">전체 해제</button><button class="dq" id="pickSafe">매쓰플랫용만 선택</button></div>
+    <div id="pickList">${qs.map((q,i) => `<label>
+      <input type="checkbox" value="${i}">
+      ${q.url ? `<img src="${esc(q.url)}" alt="문제 사진" loading="lazy" referrerpolicy="no-referrer">` : ""}
+      <span><b>${q.typed?.number ? esc(q.typed.number)+"번" : "질문 "+(i+1)}</b>
+      <small>${ymd(q.created_at)} · ${hm(q.created_at)}${q.printed_at ? " · 출력함" : ""}</small>
+      ${reasons[i] ? `<small class="warn">${reasons[i]} · 매쓰플랫용 PDF 제외</small>` : ""}</span>
+    </label>`).join("")}</div>
+    <div id="pickPreview" hidden></div>
+    <div id="pickNote" aria-live="polite"></div>
+    <div class="pickRow" id="pickActions"><button class="btn red" id="pickPrint"></button><button class="btn ghost" id="pickPdf">매쓰플랫용 PDF</button></div>
+    <div class="pickRow" id="pickFinish" hidden><button class="btn ghost" id="pickBack">다시 선택</button><button class="btn red" id="pickSave">확인 후 PDF 저장</button></div>
+    <small>매쓰플랫에 있는 교재는 ‘문제별 오답학습지 만들기’에서 쪽과 번호로 골라 주세요. 자체 자료는 PDF를 확인한 뒤 ‘나의 DB’에 직접 올릴 수 있어요.</small>`;
+  document.body.append(dlg);
+  const checks = [...$("pickList").querySelectorAll("input")], note = $("pickNote"), preview = $("pickPreview");
+  const selected = () => qs.filter((q,i) => checks[i].checked);
+  let pdf, busy=false;
+  function refresh() {
+    const count = selected().length, bad = checks.filter((el,i) => el.checked && reasons[i]).length;
+    $("pickPrint").textContent = `${count}문항 출력${withAns() ? " · 답지 포함" : ""}`;
+    $("pickPrint").disabled = !count;
+    $("pickPdf").disabled = !count || !!bad;
+    note.classList.toggle("warn",!!bad);
+    note.textContent = bad ? `선택한 ${bad}문항은 매쓰플랫용 PDF에서 제외해 주세요. 일반 출력은 가능해요.` :
+      "출력할 문항을 골라 주세요. 매쓰플랫용 PDF에는 학생 이름과 답지 없이 문제만 넣어요.";
+  }
+  function review(on) {
+    for (const id of ["pickTools","pickList","pickActions"]) $(id).hidden = on;
+    $("pickFinish").hidden = preview.hidden = !on;
+    if (!on) { pdf = null; preview.replaceChildren(); refresh(); }
+  }
+  dlg.onclose = () => dlg.remove();
+  dlg.oncancel = e => { if (busy) e.preventDefault(); };
+  $("pickClose").onclick = () => dlg.close();
+  $("pickList").onchange = refresh;
+  for (const id of ["pickAll","pickNone","pickSafe"]) $(id).onclick = () => {
+    checks.forEach((el,i) => el.checked = id === "pickAll" || (id === "pickSafe" && !reasons[i]));
+    refresh();
+  };
+  $("pickPrint").onclick = () => { const list=selected(); dlg.close(); printSet(list,printLabel()); };
+  $("pickPdf").onclick = async () => {
+    busy = true; dlg.querySelectorAll("button,input").forEach(el => el.disabled=true);
+    note.textContent = "문제만 모아 미리보기를 만들고 있어요…";
+    try {
+      pdf = await buildMfPdf(selected(), preview);
+      review(true); preview.scrollTop = 0;
+      note.textContent = "모든 쪽의 수식과 그림, 잘림 여부를 확인해 주세요. 이름·연락처·답이 보이면 저장하지 마세요.";
+    } catch (e) { review(false); note.textContent = e.message; note.classList.add("warn"); }
+    finally { busy = false; dlg.querySelectorAll("button,input").forEach(el => el.disabled=false); if (!pdf) { $("pickPdf").disabled = !selected().length || selected().some(mfBlock); } }
+  };
+  $("pickBack").onclick = () => review(false);
+  $("pickSave").onclick = () => { pdf.save("매쓰플랫_복습문항.pdf"); dlg.close(); };
+  refresh(); dlg.showModal();
+}
 async function loadPrint() {
   $("plist").innerHTML = '<div class="empty">불러오는 중…</div>'; $("printBtn").disabled = true;
   try {
@@ -414,6 +569,7 @@ async function loadPrint() {
     $("plist").innerHTML = gs.length ? gs.map(g => `<div class="pr" data-nm="${esc(g.st.name)}"><b>${esc(g.st.name)}</b><span>${g.qs.length}문제${g.qs.some(q => q.typed?.cut) ? ` · <b style="color:var(--red)">⚠️ 잘림 ${g.qs.filter(q => q.typed?.cut).length}</b>` : ""}
       <button class="done" style="margin-left:10px;padding:8px 14px;font-size:14px;background:var(--navy)" data-sp="${g.sid}">이 학생만 출력</button>
       <button class="done pdfb" style="margin-left:6px;padding:8px 12px;font-size:14px" data-pdf="${g.sid}" data-name="${esc(g.st.name)}">PDF</button>
+      <button class="undo" data-pick="${esc(g.sid)}">문항 선택</button>
       ${g.qs.some(q => q.typed?.figure?.present) ? `<button class="done pdfb" style="margin-left:6px;padding:8px 12px;font-size:14px" data-fig="${g.sid}" data-name="${esc(g.st.name)}">그림 ${g.qs.filter(q => q.typed?.figure?.present).length}</button>` : ""}
       <button class="undo" style="margin-left:6px;padding:8px 12px;font-size:14px" data-mk="${g.sid}" data-name="${esc(g.st.name)}">완료</button></span></div>`).join("")
       : '<div class="empty">출력할 질문 문제가 없어요.</div>';
@@ -461,6 +617,8 @@ $("printBtn").onclick = async () => {
 };
 $("pdfAllBtn").onclick = async () => { if (!allPrint || !allPrint.length) return toast("받을 문제가 없어요"); $("pdfAllBtn").disabled = true; await downloadPdf(allPrint, printLabel(), `${fileRange()}_전체_질문`); $("pdfAllBtn").disabled = false; };
 $("plist").onclick = async (e) => {
+  const pick = e.target.closest("[data-pick]");
+  if (pick) return openPick(allPrint.filter(q => q.student_id === pick.dataset.pick));
   // 완료: 이미 출력한 학생은 목록에서 빼기 (출력 완료로 표시)
   const mk = e.target.closest("[data-mk]");
   if (mk) {
